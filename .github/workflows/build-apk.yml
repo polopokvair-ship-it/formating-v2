@@ -2,19 +2,24 @@ name: Build Android APK
 on:
   push:
     branches: [ main ]
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+
       - run: |
+          # === 1. Распаковываем исходники ===
           mkdir -p www
           unzip -o "formit.zip" -d www
           if [ ! -f "www/index.html" ]; then
@@ -23,16 +28,132 @@ jobs:
           fi
           [ -d "www/CSS" ] && mv www/CSS www/css
           [ -d "www/JS" ] && mv www/JS www/js
+
+          # === 2. Устанавливаем Capacitor и плагины ===
           npm install
           npx cap init "FormatingV" "com.formatingv.app" --web-dir www
           npx cap add android
+
+          # Устанавливаем плагины для полноценного приложения
+          npm install @capacitor/filesystem @capacitor/share @capacitor/haptics @capacitor/toast @capacitor/preferences @capacitor/status-bar @capacitor/splash-screen @capacitor/app @capacitor/keyboard
           npx cap sync android
+
+          # === 3. Патчим AndroidManifest.xml ===
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           STYLES="android/app/src/main/res/values/styles.xml"
-          sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <application android:requestLegacyExternalStorage="true"|' $MANIFEST
+
+          # Разрешения
+          sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.INTERNET" />\n    <application android:requestLegacyExternalStorage="true"|' $MANIFEST
+
+          # Портретная ориентация
           sed -i 's|<activity|<activity android:screenOrientation="portrait"|' $MANIFEST
-          sed -i 's|</style>|<item name="android:windowFullscreen">true</item></style>|' $STYLES
+
+          # Intent-фильтры для открытия .html файлов из проводника
+          sed -i '/<intent-filter>/,/<\/intent-filter>/!b;//!d;/<\/intent-filter>/a\    <intent-filter>\n      <action android:name="android.intent.action.VIEW" />\n      <category android:name="android.intent.category.DEFAULT" />\n      <data android:mimeType="text/html" />\n      <data android:mimeType="text/css" />\n      <data android:mimeType="text/javascript" />\n      <data android:mimeType="text/plain" />\n    </intent-filter>' $MANIFEST
+
+          # Полноэкранный режим + splash screen
+          sed -i 's|</style>|<item name="android:windowFullscreen">true</item>\n    <item name="android:windowIsTranslucent">false</item></style>|' $STYLES
+
+          # === 4. Создаём MainActivity с полным функционалом ===
+          MAIN_ACTIVITY="android/app/src/main/java/com/formatingv/app/MainActivity.java"
+          cat > "$MAIN_ACTIVITY" << 'JAVAEOF'
+          package com.formatingv.app;
+
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.app.DownloadManager;
+          import android.content.Context;
+          import android.net.Uri;
+          import android.webkit.WebView;
+          import android.webkit.DownloadListener;
+          import android.webkit.URLUtil;
+          import android.widget.Toast;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  runOnUiThread(() -> {
+                      WebView webView = getBridge().getWebView();
+                      if (webView != null) {
+                          // Настройки WebView
+                          webView.getSettings().setJavaScriptEnabled(true);
+                          webView.getSettings().setDomStorageEnabled(true);
+                          webView.getSettings().setAllowFileAccess(true);
+                          webView.getSettings().setAllowContentAccess(true);
+
+                          // DownloadListener для скачивания файлов
+                          webView.setDownloadListener(new DownloadListener() {
+                              @Override
+                              public void onDownloadStart(String url, String userAgent,
+                                      String contentDisposition, String mimetype,
+                                      long contentLength) {
+                                  try {
+                                      DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                                      String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                                      if (fileName == null || fileName.isEmpty()) {
+                                          fileName = "file_" + System.currentTimeMillis() + ".txt";
+                                      }
+                                      request.setMimeType(mimetype);
+                                      request.addRequestHeader("User-Agent", userAgent);
+                                      request.setDescription("Сохранение файла");
+                                      request.setTitle(fileName);
+                                      request.allowScanningByMediaScanner();
+                                      request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                                      request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+
+                                      DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                                      dm.enqueue(request);
+
+                                      runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                          "Сохранено: " + fileName, Toast.LENGTH_LONG).show());
+                                  } catch (Exception e) {
+                                      runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                          "Ошибка: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                                  }
+                              }
+                          });
+                      }
+                  });
+              }
+          }
+          JAVAEOF
+
+          # === 5. Создаём capacitor.config.json с настройками ===
+          cat > "capacitor.config.json" << 'CFGEOF'
+          {
+            "appId": "com.formatingv.app",
+            "appName": "FormatingV",
+            "webDir": "www",
+            "bundledWebRuntime": false,
+            "plugins": {
+              "SplashScreen": {
+                "launchShowDuration": 2000,
+                "backgroundColor": "#454545",
+                "showSpinner": false
+              },
+              "StatusBar": {
+                "style": "DARK",
+                "backgroundColor": "#454545"
+              },
+              "Keyboard": {
+                "resize": "body",
+                "resizeOnFullScreen": true
+              }
+            },
+            "android": {
+              "allowMixedContent": true,
+              "captureInput": true,
+              "webContentsDebuggingEnabled": false
+            }
+          }
+          CFGEOF
+
+          # === 6. Собираем APK ===
           cd android && chmod +x gradlew && ./gradlew assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: FormatingV-APK
