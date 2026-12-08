@@ -18,45 +18,50 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - run: |
-          # === 1. Распаковываем исходники ===
+      - name: Prepare web files
+        run: |
           mkdir -p www
           unzip -o "formit.zip" -d www
           if [ ! -f "www/index.html" ]; then
             SUBDIR=$(find www -name "index.html" -exec dirname {} \; | head -n 1)
-            mv "$SUBDIR"/* www/
+            if [ -n "$SUBDIR" ]; then
+              mv "$SUBDIR"/* www/
+              rmdir "$SUBDIR"
+            fi
           fi
           [ -d "www/CSS" ] && mv www/CSS www/css
           [ -d "www/JS" ] && mv www/JS www/js
+          echo "Files in www:"
+          ls -la www/
 
-          # === 2. Устанавливаем Capacitor и плагины ===
+      - name: Install dependencies
+        run: |
           npm install
-          npx cap init "FormatingV" "com.formatingv.app" --web-dir www
+          npx cap init "FormatingV" "com.formatingv.app" --web-dir www --force
           npx cap add android
-
-          # Устанавливаем плагины для полноценного приложения
-          npm install @capacitor/filesystem @capacitor/share @capacitor/haptics @capacitor/toast @capacitor/preferences @capacitor/status-bar @capacitor/splash-screen @capacitor/app @capacitor/keyboard
           npx cap sync android
 
-          # === 3. Патчим AndroidManifest.xml ===
+      - name: Patch AndroidManifest
+        run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           STYLES="android/app/src/main/res/values/styles.xml"
 
           # Разрешения
-          sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.INTERNET" />\n    <application android:requestLegacyExternalStorage="true"|' $MANIFEST
+          sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.INTERNET" />\n    <application android:requestLegacyExternalStorage="true"|' "$MANIFEST"
 
           # Портретная ориентация
-          sed -i 's|<activity|<activity android:screenOrientation="portrait"|' $MANIFEST
+          sed -i 's|<activity|<activity android:screenOrientation="portrait"|' "$MANIFEST"
 
-          # Intent-фильтры для открытия .html файлов из проводника
-          sed -i '/<intent-filter>/,/<\/intent-filter>/!b;//!d;/<\/intent-filter>/a\    <intent-filter>\n      <action android:name="android.intent.action.VIEW" />\n      <category android:name="android.intent.category.DEFAULT" />\n      <data android:mimeType="text/html" />\n      <data android:mimeType="text/css" />\n      <data android:mimeType="text/javascript" />\n      <data android:mimeType="text/plain" />\n    </intent-filter>' $MANIFEST
+          # Intent-фильтры для открытия файлов
+          sed -i '/<\/activity>/i\        <intent-filter>\n            <action android:name="android.intent.action.VIEW" />\n            <category android:name="android.intent.category.DEFAULT" />\n            <data android:mimeType="text/html" />\n            <data android:mimeType="text/css" />\n            <data android:mimeType="text/javascript" />\n            <data android:mimeType="text/plain" />\n        </intent-filter>' "$MANIFEST"
 
-          # Полноэкранный режим + splash screen
-          sed -i 's|</style>|<item name="android:windowFullscreen">true</item>\n    <item name="android:windowIsTranslucent">false</item></style>|' $STYLES
+          # Полноэкранный режим
+          sed -i 's|</style>|<item name="android:windowFullscreen">true</item></style>|' "$STYLES"
 
-          # === 4. Создаём MainActivity с полным функционалом ===
-          MAIN_ACTIVITY="android/app/src/main/java/com/formatingv/app/MainActivity.java"
-          cat > "$MAIN_ACTIVITY" << 'JAVAEOF'
+      - name: Create MainActivity
+        run: |
+          mkdir -p android/app/src/main/java/com/formatingv/app
+          cat > android/app/src/main/java/com/formatingv/app/MainActivity.java << 'JAVAEOF'
           package com.formatingv.app;
 
           import android.os.Bundle;
@@ -78,13 +83,10 @@ jobs:
                   runOnUiThread(() -> {
                       WebView webView = getBridge().getWebView();
                       if (webView != null) {
-                          // Настройки WebView
                           webView.getSettings().setJavaScriptEnabled(true);
                           webView.getSettings().setDomStorageEnabled(true);
                           webView.getSettings().setAllowFileAccess(true);
-                          webView.getSettings().setAllowContentAccess(true);
 
-                          // DownloadListener для скачивания файлов
                           webView.setDownloadListener(new DownloadListener() {
                               @Override
                               public void onDownloadStart(String url, String userAgent,
@@ -121,38 +123,11 @@ jobs:
           }
           JAVAEOF
 
-          # === 5. Создаём capacitor.config.json с настройками ===
-          cat > "capacitor.config.json" << 'CFGEOF'
-          {
-            "appId": "com.formatingv.app",
-            "appName": "FormatingV",
-            "webDir": "www",
-            "bundledWebRuntime": false,
-            "plugins": {
-              "SplashScreen": {
-                "launchShowDuration": 2000,
-                "backgroundColor": "#454545",
-                "showSpinner": false
-              },
-              "StatusBar": {
-                "style": "DARK",
-                "backgroundColor": "#454545"
-              },
-              "Keyboard": {
-                "resize": "body",
-                "resizeOnFullScreen": true
-              }
-            },
-            "android": {
-              "allowMixedContent": true,
-              "captureInput": true,
-              "webContentsDebuggingEnabled": false
-            }
-          }
-          CFGEOF
-
-          # === 6. Собираем APK ===
-          cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
