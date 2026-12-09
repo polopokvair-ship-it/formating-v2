@@ -54,17 +54,17 @@ svg {
     overflow: hidden;
 }
 
+/* === GUTTER ДЛЯ ФОЛДИНГА — БЕЗ ФИКСИРОВАННОЙ ВЫСОТЫ === */
 #folding-gutter {
     position: absolute;
     left: 0;
     top: 0;
     width: 24px;
-    height: 100%;
-    overflow: hidden;
     z-index: 6;
     pointer-events: none;
     will-change: transform;
 }
+
 .fold-triangle {
     position: absolute;
     width: 20px;
@@ -96,27 +96,9 @@ svg {
     font-weight: bold;
 }
 
+/* === ОВЕРЛЕЙ ОТКЛЮЧЁН === */
 #highlight-overlay {
-    position: absolute;
-    top: 0;
-    left: 62px;
-    width: calc(100% - 62px);
-    height: 100%;
-    font-family: monospace;
-    font-size: 14px;
-    line-height: 1.5;
-    white-space: pre;
-    word-wrap: normal;
-    overflow: hidden;
-    pointer-events: none;
-    z-index: 3;
-    color: #000;
-    background: transparent;
-    border: none;
-    box-sizing: border-box;
-    padding: 0 0 0 8px;
-    margin: 0;
-    will-change: transform;
+    display: none !important;
 }
 
 .hl-tag { color: #8b4513; font-weight: 600; }
@@ -133,6 +115,7 @@ svg {
 .hl-js-string { color: #c0392b; }
 .hl-js-comment { color: #888888; font-style: italic; }
 
+/* === НОМЕРА СТРОК — БЕЗ ФИКСИРОВАННОЙ ВЫСОТЫ === */
 #line-numbers {
     position: absolute;
     left: 24px;
@@ -140,7 +123,6 @@ svg {
     display: flex;
     flex-direction: column;
     flex-wrap: nowrap;
-    height: 100%;
     width: 38px;
     padding-right: 4px;
     padding-top: 3px;
@@ -154,8 +136,16 @@ svg {
     pointer-events: none;
     background: rgba(80, 80, 80, 0.08);
     will-change: transform;
-    overflow: hidden;
     box-sizing: border-box;
+}
+
+/* === КАЖДЫЙ НОМЕР СТРОКИ — ФИКСИРОВАННАЯ ВЫСОТА === */
+#line-numbers div {
+    flex-shrink: 0;
+    height: 21px;
+    line-height: 21px;
+    font-family: monospace;
+    font-size: 14px;
 }
 
 #line-marker {
@@ -169,6 +159,7 @@ svg {
     z-index: 1;
 }
 
+/* === TEXTAREA ВИДИМА === */
 #area {
     position: absolute;
     top: 0;
@@ -184,20 +175,20 @@ svg {
     border-left: 2px inset LightGray;
     border-radius: 1px 4px 4px 1px;
     z-index: 5;
-    background: transparent;
-    color: transparent;
+    background: #fff;
+    color: #000;
     caret-color: #000;
     padding: 0 0 0 8px;
     margin: 0;
     box-sizing: border-box;
     overflow-x: auto;
     overflow-y: scroll;
-    -webkit-text-fill-color: transparent;
+    -webkit-text-fill-color: #000;
 }
 #area::selection {
     background: rgba(0, 120, 215, 0.3);
-    color: transparent;
-    -webkit-text-fill-color: transparent;
+    color: #000;
+    -webkit-text-fill-color: #000;
 }
 
 #quick-panel {
