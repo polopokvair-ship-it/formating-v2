@@ -7,8 +7,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # === 1. Скачиваем код из репозитория ===
       - uses: actions/checkout@v4
 
+      # === 2. Устанавливаем Node.js и Java ===
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -18,22 +20,19 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      # === 3. Копируем файлы из корня репозитория в www/ ===
       - name: Prepare web files
         run: |
           mkdir -p www
-          unzip -o "formit.zip" -d www
-          if [ ! -f "www/index.html" ]; then
-            SUBDIR=$(find www -name "index.html" -exec dirname {} \; | head -n 1)
-            if [ -n "$SUBDIR" ]; then
-              mv "$SUBDIR"/* www/
-              rmdir "$SUBDIR"
-            fi
-          fi
-          [ -d "www/CSS" ] && mv www/CSS www/css
-          [ -d "www/JS" ] && mv www/JS www/js
+          cp -r index.html www/
+          [ -d "css" ] && cp -r css www/
+          [ -d "js" ] && cp -r js www/
+          [ -d "CSS" ] && cp -r CSS www/css
+          [ -d "JS" ] && cp -r JS www/js
           echo "=== Files in www ==="
           ls -la www/
 
+      # === 4. Устанавливаем Capacitor и плагины ===
       - name: Install Capacitor
         run: |
           npm install
@@ -42,6 +41,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      # === 5. Генерируем иконку и splash screen ===
       - name: Generate icons and splash
         run: |
           if [ -f "assets/icon.png" ]; then
@@ -55,6 +55,7 @@ jobs:
             echo "assets/splash.png not found, skipping splash"
           fi
 
+      # === 6. Патчим AndroidManifest.xml ===
       - name: Patch AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -63,7 +64,7 @@ jobs:
           # Удаляем дублирующее разрешение INTERNET (оно уже есть в Capacitor)
           sed -i '/android.permission.INTERNET/d' "$MANIFEST"
 
-          # Добавляем остальные разрешения перед <application
+          # Добавляем разрешения перед <application
           sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <application android:requestLegacyExternalStorage="true"|' "$MANIFEST"
 
           # Портретная ориентация
@@ -72,6 +73,7 @@ jobs:
           # Полноэкранный режим
           sed -i 's|</style>|<item name="android:windowFullscreen">true</item></style>|' "$STYLES"
 
+      # === 7. Создаём MainActivity с DownloadListener ===
       - name: Create MainActivity
         run: |
           mkdir -p android/app/src/main/java/com/formatingv/app
@@ -129,12 +131,14 @@ jobs:
           }
           EOF
 
+      # === 8. Собираем APK ===
       - name: Build APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      # === 9. Загружаем APK в артефакты ===
       - uses: actions/upload-artifact@v4
         with:
           name: FormatingV-APK
