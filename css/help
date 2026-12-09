@@ -1,0 +1,145 @@
+/* === СПРАВКА: МОДАЛКА === */
+#help-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 1000;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: 10px;
+}
+#help-overlay.active {
+    display: flex;
+}
+
+#help-modal {
+    background: #fff;
+    border-radius: 8px;
+    width: 100%;
+    max-width: 500px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+}
+
+#help-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: #454545;
+    color: #fff;
+    flex-shrink: 0;
+}
+#help-header h2 {
+    margin: 0;
+    font-size: 18px;
+    font-family: sans-serif;
+}
+#help-close {
+    background: none;
+    border: none;
+    color: #fff;
+    font-size: 24px;
+    cursor: pointer;
+    padding: 0 4px;
+    line-height: 1;
+}
+
+#help-content {
+    overflow-y: auto;
+    padding: 8px;
+    flex-grow: 1;
+}
+
+/* === АККОРДЕОН === */
+.help-section {
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    background: #fafafa;
+    overflow: hidden;
+}
+.help-section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    cursor: pointer;
+    user-select: none;
+    background: #fff;
+    border-bottom: 1px solid transparent;
+    font-family: sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: #333;
+}
+.help-section-title:hover {
+    background: #f0f0f0;
+}
+.help-section.open .help-section-title {
+    border-bottom-color: #ddd;
+    background: #f5f5f5;
+}
+.help-section-icon {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.help-section-icon svg {
+    width: 22px;
+    height: 22px;
+}
+.help-section-title span {
+    flex-grow: 1;
+}
+.help-arrow {
+    flex-shrink: 0;
+    font-size: 14px;
+    color: #888;
+    transition: transform 0.2s;
+}
+.help-section.open .help-arrow {
+    transform: rotate(90deg);
+}
+
+.help-section-body {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.25s ease;
+    background: #fff;
+}
+.help-section.open .help-section-body {
+    max-height: 2000px;
+}
+.help-section-body-inner {
+    padding: 12px 14px 14px 48px;
+    font-family: sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #444;
+}
+.help-section-body-inner ul {
+    margin: 0;
+    padding-left: 18px;
+}
+.help-section-body-inner li {
+    margin-bottom: 6px;
+}
+.help-section-body-inner strong {
+    color: #222;
+}
+.help-section-body-inner code {
+    background: #f0f0f0;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 13px;
+    font-family: monospace;
+    color: #c0392b;
+}
