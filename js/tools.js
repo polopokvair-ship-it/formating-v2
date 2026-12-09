@@ -11,35 +11,22 @@ document.getElementById('showKeyboardBtn').addEventListener('click', (e) => {
     e.stopPropagation();
     
     if (keyboardVisible) {
-        // === СКРЫВАЕМ КЛАВИАТУРУ ===
-        // 1. Блокируем возможность появления клавиатуры
         area.setAttribute('inputmode', 'none');
-        // 2. Снимаем фокус
         area.blur();
-        // 3. Сбрасываем флаг
         keyboardVisible = false;
     } else {
-        // === ПОКАЗЫВАЕМ КЛАВИАТУРУ ===
-        // 1. Разрешаем ввод
         area.removeAttribute('inputmode');
-        // 2. Возвращаем фокус
         area.focus();
-        // 3. Снимаем выделение текста (если оно было), оставляем курсор на месте
         const pos = area.selectionStart || 0;
         area.setSelectionRange(pos, pos);
-        // 4. Ставим флаг
         keyboardVisible = true;
     }
 });
 
-// Если пользователь системно скрыл клавиатуру (кнопка "назад" на Android, 
-// свайп вниз и т.д.) — фокус может остаться, но клавиатура исчезла.
-// Отслеживаем это через визуальный вьюпорт (работает в современных браузерах)
 if (window.visualViewport) {
     let lastViewportHeight = window.visualViewport.height;
     window.visualViewport.addEventListener('resize', () => {
         const currentHeight = window.visualViewport.height;
-        // Если высота вьюпорта увеличилась — клавиатура скрылась
         if (currentHeight > lastViewportHeight + 50) {
             keyboardVisible = false;
         }
@@ -47,7 +34,6 @@ if (window.visualViewport) {
     });
 }
 
-// Дополнительная страховка: если area потеряла фокус — клавиатура точно скрыта
 area.addEventListener('blur', () => {
     keyboardVisible = false;
 });
@@ -72,7 +58,7 @@ async function doCut() {
     }
 }
 
-// --- Копировать во внутреннюю переменную ---
+// --- Копировать ---
 async function doCopy() {
     const start = area.selectionStart;
     const end = area.selectionEnd;
@@ -93,7 +79,6 @@ async function doPaste() {
     let textToInsert = '';
     try {
         const clipboardText = await navigator.clipboard.readText();
-        console.log(clipboardText);
         if (clipboardText) {
             textToInsert = clipboardText;
             internalBuffer = clipboardText;
@@ -101,7 +86,6 @@ async function doPaste() {
             textToInsert = internalBuffer;
         }
     } catch (err) {
-        console.warn("Доступ к системному буферу закрыт, используем внутренний.");
         textToInsert = internalBuffer;
     }
     if (textToInsert) {
@@ -119,7 +103,6 @@ area.addEventListener('cut', (event) => {
     const selectedText = area.value.substring(start, end);
     if (selectedText) {
         internalBuffer = selectedText;
-        console.log("Вырезанный текст сохранен в internalBuffer:", internalBuffer);
         setTimeout(() => {
             updateEditor();
             localStorage.setItem('offline_text', area.value);
@@ -134,19 +117,45 @@ area.addEventListener('copy', (event) => {
     const selectedText = area.value.substring(start, end);
     if (selectedText) {
         internalBuffer = selectedText;
-        console.log("Текст скопирован в internalBuffer:", internalBuffer);
     }
 });
 
+// === ОБРАБОТЧИК ВСТАВКИ С ДИАГНОСТИКОЙ ===
 area.addEventListener('paste', (event) => {
-    const clipboardData = event.clipboardData || window.clipboardData;
-    const pastedText = clipboardData.getData('text');
-    if (pastedText) {
-        internalBuffer = pastedText;
-        console.log("Текст перехвачен в internalBuffer:", internalBuffer);
-        setTimeout(() => {
-            updateEditor();
-            if (typeof save === 'function') save();
-        }, 0);
-    }
+    setTimeout(() => {
+        const beforeLen = area.value.length;
+        const beforeLines = area.value.split('\n').length;
+        log("paste START: length=" + beforeLen + ", lines=" + beforeLines);
+        
+        if (beforeLen > 0 && typeof formatHTML === 'function') {
+            formatHTML(0);
+            
+            setTimeout(() => {
+                const afterLen = area.value.length;
+                const afterLines = area.value.split('\n').length;
+                const numsCount = lineNumbers.querySelectorAll('div').length;
+                const trianglesCount = document.querySelectorAll('.fold-triangle').length;
+                const tab = tabs[currentTabIndex];
+                const contentLen = tab && tab.content ? tab.content.length : 0;
+                const contentLines = tab && tab.content ? tab.content.split('\n').length : 0;
+                
+                log("paste AFTER formatHTML:");
+                log("  area.value.length = " + afterLen);
+                log("  area.value.lines = " + afterLines);
+                log("  lineNumbers divs = " + numsCount);
+                log("  fold-triangles = " + trianglesCount);
+                log("  tab.content.length = " + contentLen);
+                log("  tab.content.lines = " + contentLines);
+                log("  tab.folds.length = " + (tab && tab.folds ? tab.folds.length : 'нет'));
+                
+                if (typeof updateEditor === 'function') updateEditor();
+                if (typeof syncScroll === 'function') syncScroll();
+                
+                const afterUpdateNums = lineNumbers.querySelectorAll('div').length;
+                const afterUpdateTris = document.querySelectorAll('.fold-triangle').length;
+                log("  AFTER updateEditor: nums=" + afterUpdateNums + ", triangles=" + afterUpdateTris);
+            }, 300);
+        }
+        if (typeof save === 'function') save();
+    }, 200);
 });
