@@ -1,0 +1,81 @@
+#tagPopup {
+    display: none;
+    flex-direction: column;
+    position: fixed;
+    left: 10px;
+    bottom: 10px;
+    width: 120px;
+    height: 160px;
+    background: #ffffff;
+    border: 1px solid #ccc;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    z-index: 10000;
+    border-radius: 4px;
+    overflow: hidden;
+    user-select: none;
+}
+#popupHeader {
+    height: 30px;
+    background: #f1f1f1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 8px;
+    border-bottom: 1px solid #ddd;
+    flex-shrink: 0;
+}
+#popupHeader span {
+    font-size: 10px;
+    color: #888;
+    font-family: sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+#closePopupBtn {
+    border: none;
+    background: transparent;
+    font-size: 20px;
+    color: #666;
+    cursor: pointer;
+    padding: 0 5px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#closePopupBtn:active {
+    color: #ff0000;
+}
+#tagListContainer {
+    flex-grow: 1;
+    overflow-y: scroll;
+    overflow-x: auto;
+    background: #fff;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+}
+.tag-item {
+    box-sizing: border-box;
+    height: 30px;
+    line-height: 30px;
+    padding: 0 10px;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 13px;
+    color: #333;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.tag-item:active {
+    background-color: #0078d7;
+    color: #ffffff;
+}
+#tagListContainer::-webkit-scrollbar {
+    width: 4px;
+}
+#tagListContainer::-webkit-scrollbar-thumb {
+    background: #ccc;
+    border-radius: 2px;
+}
