@@ -1,0 +1,107 @@
+/* Обёртка: прокручиваемая область + стационарная кнопка "+" */
+.tabs-wrapper {
+    display: flex;
+    flex-shrink: 0;
+    height: 30px;
+    background: #666;
+    border-radius: 5px 5px 0 0;
+    overflow: hidden;
+    margin-bottom: -2px;
+}
+
+/* Прокручиваемая область вкладок */
+.tabs-container {
+    display: flex;
+    flex: 1;
+    min-width: 0; /* важно для flex-сжатия */
+    gap: 4px;
+    padding: 1px 4px 1px 1px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    box-sizing: border-box;
+}
+.tabs-container::-webkit-scrollbar {
+    display: none;
+}
+
+/* Отдельная вкладка */
+.tab {
+    display: flex;
+    align-items: center;
+    position: relative;
+    padding: 2px 8px;
+    cursor: pointer;
+    background: #ddd;
+    border-radius: 4px 4px 0 0;
+    min-width: 80px;
+    max-width: 140px;
+    text-align: center;
+    user-select: none;
+    flex-shrink: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+.tab.active {
+    background: #fff;
+    font-weight: bold;
+    border: 1px solid orange;
+    border-bottom: none;
+    height: 28px;
+}
+
+/* Стационарная кнопка "+" — вне прокрутки */
+.add-tab {
+    flex-shrink: 0;
+    border: none;
+    background: #666;
+    cursor: pointer;
+    font-size: 22px;
+    color: #ccc;
+    width: 32px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-left: 1px solid #555;
+}
+.add-tab:active {
+    background: #555;
+    color: #fff;
+}
+
+/* Инпут при переименовании */
+.tab-edit-input {
+    border: none;
+    background: white;
+    width: 100%;
+    font-size: inherit;
+    font-family: inherit;
+    outline: none;
+    text-align: center;
+    border-radius: 2px;
+}
+
+/* Крестик закрытия */
+.close-tab {
+    display: none;
+    font-size: 16px;
+    line-height: 1;
+    color: #c66;
+    cursor: pointer;
+    padding: 0 4px;
+    margin-left: 4px;
+    border-radius: 3px;
+    flex-shrink: 0;
+}
+.active .close-tab {
+    display: inline-block;
+}
+.close-tab:active {
+    background: #fcc;
+}
