@@ -38,7 +38,7 @@ jobs:
           ls -la www/
 
       # === 4. Устанавливаем Capacitor и плагины ===
-      - name: Install Capacitor + Filesystem
+      - name: Install Capacitor
         run: |
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem
           npm install -D @capacitor/assets
@@ -47,18 +47,18 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      # === 5. Генерируем иконку и splash screen ===
+      # === 5. Генерируем иконку и splash screen из папки assets/ ===
       - name: Generate icons and splash
         run: |
-          if [ -f "icon.png" ]; then
+          if [ -f "assets/icon.png" ]; then
             npx @capacitor/assets generate --android --iconBackgroundColor '#454545'
           else
-            echo "icon.png not found, using default icon"
+            echo "assets/icon.png not found, using default icon"
           fi
-          if [ -f "splash.png" ]; then
-            npx @capacitor/assets generate --android --splashBackgroundColor '#454545' --splashPaddings 0
+          if [ -f "assets/splash.png" ]; then
+            npx @capacitor/assets generate --android --splashBackgroundColor '#454545'
           else
-            echo "splash.png not found, skipping splash"
+            echo "assets/splash.png not found, skipping splash"
           fi
 
       # === 6. Патчим AndroidManifest.xml ===
