@@ -1,7 +1,3 @@
-// ============================================================
-// СИСТЕМА СВОРАЧИВАНИЯ КОДА
-// ============================================================
-
 const FOLD_LINE_HEIGHT = 21;
 const FOLD_PADDING_TOP = 3;
 const VOID_TAGS = ['br','hr','img','input','link','meta','source','wbr','col','base','area','embed','param','track'];
@@ -125,13 +121,13 @@ function parseBlocks(content, tabName) {
             }
         }
     }
+    log("parseBlocks: найдено блоков=" + blocks.length + ", строк=" + lines.length);
     return blocks;
 }
 
 function foldBlock(openOrig, closeOrig, tag) {
     const tab = tabs[currentTabIndex];
     
-    // Сначала разворачиваем все внутренние свёрнутые блоки
     const internalFolds = tab.folds.filter(f => f.openOrig > openOrig && f.openOrig < closeOrig);
     if (internalFolds.length > 0) {
         internalFolds.sort((a, b) => b.openOrig - a.openOrig);
@@ -232,6 +228,10 @@ function renderFoldingTriangles() {
 
     const tab = tabs[currentTabIndex];
     if (!tab) return;
+
+    // Динамическая высота gutter'а
+    const linesCount = area.value.split('\n').length;
+    gutter.style.height = (linesCount * FOLD_LINE_HEIGHT) + 'px';
 
     const content = tab.content || reconstruct();
     const blocks = parseBlocks(content, tab.name);
