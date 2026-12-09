@@ -1,0 +1,77 @@
+#cursor-joy {
+    position: fixed;
+    bottom: 80px;
+    right: 50px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    z-index: 2000;
+    opacity: 0.7;
+    /* При перетаскивании — плавность только при отпускании */
+    transition: none;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none; /* Важно: отключает скролл при касании джойстика */
+}
+/* Когда джойстик перетаскивают — делаем его полностью видимым */
+#cursor-joy.dragging {
+    opacity: 1;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+/* Ручка перетаскивания (иконка "⋮⋮") */
+.joy-handle {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 22px;
+    height: 22px;
+    background: #555;
+    border: 1px solid #333;
+    border-radius: 50%;
+    cursor: grab;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: #ddd;
+    z-index: 10;
+    opacity: 0.6;
+    transition: opacity 0.2s, transform 0.1s;
+    padding: 0;
+    line-height: 1;
+}
+.joy-handle:active,
+.joy-handle.active {
+    cursor: grabbing;
+    opacity: 1;
+    transform: scale(1.1);
+    background: #007bff;
+    color: #fff;
+}
+.joy-btn {
+    width: 24px;
+    height: 24px;
+    background: #333;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    padding: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.1s, background 0.2s;
+}
+.joy-btn:active { background: #007bff; opacity: 1; transform: scale(0.9); }
+.joy-btn svg {
+    width: 80%;
+    height: 80%;
+}
+.joy-btn.up {
+    margin: 0 auto 1px auto;
+}
+.joy-row {
+    display: flex;
+    gap: 5px;
+    justify-content: center;
+}
