@@ -132,6 +132,11 @@ function removeTab(index) {
     renderTabs();
     if (typeof updateEditor === 'function') updateEditor();
     setTimeout(() => scrollTabIntoView(currentTabIndex), 50);
+    
+    // === СОХРАНЯЕМ ПОСЛЕ УДАЛЕНИЯ ===
+    if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
+    if (typeof save === 'function') save();
+    
     log("removeTab index=" + index);
 }
 
