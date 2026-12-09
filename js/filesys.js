@@ -1,5 +1,5 @@
 // ============================================================
-// ФАЙЛОВЫЕ ОПЕРАЦИИ — Filesystem + Share (рабочий способ)
+// ФАЙЛОВЫЕ ОПЕРАЦИИ — множественные fallback'ы с логированием
 // ============================================================
 
 function saveFile() {
@@ -8,7 +8,7 @@ function saveFile() {
     if (!fileName.includes('.')) {
         fileName += ".txt";
     }
-    saveViaShare(fileName, text);
+    trySaveFile(fileName, text);
 }
 
 function showModal() {
@@ -22,117 +22,112 @@ function showModal() {
         tabs[currentTabIndex].name = newName;
         renderTabs();
         saveToLocalStorage();
-        saveViaShare(newName, area.value);
+        trySaveFile(newName, area.value);
     }
 }
 
-/**
- * Рабочий способ: пишем файл в Cache, потом открываем Share с file:// URI
- */
-async function saveViaShare(fileName, text) {
-    // Проверяем Capacitor
-    if (!window.Capacitor || !window.Capacitor.Plugins || !window.Capacitor.Plugins.Filesystem) {
-        saveWithBlob(fileName, text);
-        return;
-    }
-
+async function trySaveFile(fileName, text) {
+    log("=== НАЧАЛО СОХРАНЕНИЯ: " + fileName + " ===");
+    let success = false;
+    
+    // Способ 1: navigator.share() — нативный диалог Android
     try {
-        const { Filesystem, Directory } = window.Capacitor.Plugins;
-
-        // 1. Пишем файл во временную папку Cache
-        const writeResult = await Filesystem.writeFile({
-            path: fileName,
-            data: text,
-            directory: Directory.Cache,
-            recursive: true
-        });
-
-        // 2. Получаем file:// URI и открываем системный диалог "Поделиться"
-        if (window.Capacitor.Plugins.Share && writeResult.uri) {
-            try {
-                await window.Capacitor.Plugins.Share.share({
-                    title: fileName,
-                    url: writeResult.uri,
-                    dialogTitle: 'Сохранить как...'
-                });
-                showToast("Отправлено: " + fileName);
-                log("saveViaShare: Share открыт с uri=" + writeResult.uri);
-            } catch (shareErr) {
-                if (shareErr.message && shareErr.message.indexOf('canceled') !== -1) {
-                    // Пользователь закрыл диалог — сохраняем напрямую в Documents
-                    await saveToDocuments(fileName, text);
-                } else {
-                    throw shareErr;
-                }
-            }
+        log("Способ 1: navigator.share()");
+        const blob = new Blob([text], { type: 'text/plain' });
+        const file = new File([blob], fileName, { type: 'text/plain' });
+        
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: fileName });
+            log("✓ Способ 1 успешен");
+            showToast("Сохранено через системный диалог");
+            success = true;
         } else {
-            // Share недоступен — сохраняем напрямую в Documents
-            await saveToDocuments(fileName, text);
+            log("✗ navigator.share() недоступен");
         }
     } catch (e) {
-        log("saveViaShare: ошибка: " + e.message);
-        // Fallback: прямое сохранение в Documents
-        await saveToDocuments(fileName, text);
+        log("✗ Способ 1 ошибка: " + e.message);
     }
-
+    
+    if (success) return;
+    
+    // Способ 2: Capacitor Filesystem в DOCUMENTS
+    try {
+        log("Способ 2: Filesystem.writeFile в DOCUMENTS");
+        const fs = window.Capacitor?.Plugins?.Filesystem;
+        if (fs) {
+            await fs.writeFile({
+                path: fileName,
+                data: text,
+                directory: 'DOCUMENTS',
+                recursive: true
+            });
+            log("✓ Способ 2 успешен");
+            showToast("Сохранено в Documents/" + fileName);
+            success = true;
+        } else {
+            log("✗ Filesystem недоступен");
+        }
+    } catch (e) {
+        log("✗ Способ 2 ошибка: " + e.message);
+    }
+    
+    if (success) return;
+    
+    // Способ 3: Capacitor Filesystem в DATA (приватная папка приложения)
+    try {
+        log("Способ 3: Filesystem.writeFile в DATA");
+        const fs = window.Capacitor?.Plugins?.Filesystem;
+        if (fs) {
+            const result = await fs.writeFile({
+                path: fileName,
+                data: text,
+                directory: 'DATA',
+                recursive: true
+            });
+            log("✓ Способ 3 успешен, uri=" + result.uri);
+            showToast("Сохранено в приватную папку");
+            success = true;
+        } else {
+            log("✗ Filesystem недоступен");
+        }
+    } catch (e) {
+        log("✗ Способ 3 ошибка: " + e.message);
+    }
+    
+    if (success) return;
+    
+    // Способ 4: Blob fallback (для браузера)
+    try {
+        log("Способ 4: Blob fallback");
+        saveWithBlob(fileName, text);
+        log("✓ Способ 4 успешен");
+        showToast("Скачано через браузер");
+        success = true;
+    } catch (e) {
+        log("✗ Способ 4 ошибка: " + e.message);
+    }
+    
+    if (!success) {
+        log("=== ВСЕ СПОСОБЫ НЕ СРАБОТАЛИ ===");
+        showToast("Ошибка сохранения. Смотри лог.");
+    }
+    
     saveToLocalStorage();
 }
 
-/**
- * Резервный вариант: прямое сохранение в Documents/FormatingV/
- */
-async function saveToDocuments(fileName, text) {
-    try {
-        const { Filesystem, Directory } = window.Capacitor.Plugins;
-
-        // Создаём папку FormatingV (если ещё нет)
-        try {
-            await Filesystem.mkdir({
-                path: 'FormatingV',
-                directory: Directory.Documents,
-                recursive: true
-            });
-        } catch (mkdirErr) {
-            // Папка уже существует — это нормально
-        }
-
-        // Пишем файл
-        await Filesystem.writeFile({
-            path: 'FormatingV/' + fileName,
-            data: text,
-            directory: Directory.Documents,
-            recursive: true
-        });
-
-        showToast("Сохранено: Documents/FormatingV/" + fileName);
-        log("saveToDocuments: файл сохранён в Documents/FormatingV/" + fileName);
-    } catch (e) {
-        log("saveToDocuments: ошибка: " + e.message);
-        showToast("Ошибка сохранения: " + e.message);
-    }
-}
-
-/**
- * Fallback для браузера (без Capacitor)
- */
 function saveWithBlob(fileName, text) {
     const blob = new Blob([text], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
-
     const link = document.createElement("a");
     link.href = url;
     link.download = fileName;
     link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
-
     setTimeout(() => {
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
     }, 1000);
-
-    showToast("Скачано: " + fileName);
-    saveToLocalStorage();
 }
 
 function triggerLoad() {
@@ -161,4 +156,4 @@ function handleFileSelect(input) {
     reader.readAsText(file);
 }
 
-log("filesys.js загружен (Filesystem + Share)");
+log("filesys.js загружен (множественные fallback'ы)");
