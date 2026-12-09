@@ -483,11 +483,6 @@
 			<div id="help-content"></div>
 		</div>
 	</div>
-	<script>
-		document.addEventListener('DOMContentLoaded', () => {
-			if (typeof initHelp === 'function') initHelp();
-		});
-	</script>
 
 	<!-- Скрипты -->
 	<script src="js/script.js"></script>
@@ -506,5 +501,8 @@
 	<script src="js/folding.js"></script>
 	<script src="js/filesys.js"></script>
 	<script src="js/help.js"></script>
+	<script>
+		if (typeof initHelp === 'function') initHelp();
+	</script>
 </body>
 </html>
