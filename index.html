@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>FormatingV</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/cursor-joy.css">
+    <link rel="stylesheet" href="css/dropdown.css">
+    <link rel="stylesheet" href="css/tab.css">
+    <link rel="stylesheet" href="css/preview.css">
+    <link rel="stylesheet" href="css/showBlock.css">
+    <link rel="stylesheet" href="css/popup.css">
+</head>
+<body id="body">
+    <!-- Приборная панель -->
+    <div id="toolbar">
+        <!-- Кнопка Меню -->
+        <div class="dropdown">
+            <button class="dropbtn" onclick="toggleDropdown(this)">
+                <svg width="22" height="22" viewBox="0 0 22 22" style="pointer-events: none;">
+                    <path d="M4 6h14M4 11h14M4 16h14" stroke="black" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+            </button>
+            <div class="dropdown-content">
+                <button class="dropdown__item" id="saveFileBtn" onclick="saveFile()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                        <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                        <polyline points="7 3 7 8 15 8"></polyline>
+                    </svg>
+                    Сохранить
+                </button>
+                <button class="dropdown__item" onclick="showModal()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                        <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                        <polyline points="7 3 7 8 15 8"></polyline>
+                        <text x="13" y="21" style="fill: red; stroke: red; stroke-width: 0.5; font-family: Arial; font-weight: 900; font-size: 16px;">?</text>
+                    </svg>
+                    Сохранить как...
+                </button>
+                <button class="dropdown__item" onclick="triggerLoad()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    Загрузить
+                </button>
+                <button class="dropdown__item" onclick="showPreview()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    Предпросмотр
+                </button>
+                <button class="dropdown__item" onclick="copyLogToClipboard()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    Скопировать лог
+                </button>
+            </div>
+        </div>
+
+        <!-- Кнопка редактирования -->
+        <div class="dropdown">
+            <button class="dropbtn" onclick="toggleDropdown(this)">
+                <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                    <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                </svg>
+            </button>
+            <div class="dropdown-content">
+                <button class="btn-edit" onclick="toggleResultBlock()" title="Html tag">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <polyline points="16 18 22 12 16 6"></polyline>
+                        <polyline points="8 6 2 12 8 18"></polyline>
+                    </svg>
+                    Вставить теги
+                </button>
+                <button class="btn-edit" onclick="doSelectAll()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 2 2;">
+                        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                        <path d="M7 7h10v10H7z" style="stroke-dasharray: none; fill: black; fill-opacity: 0.1;"></path>
+                    </svg>
+                    Выделить всё
+                </button>
+                <button class="btn-edit" onclick="expandAll()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <polyline points="9 21 3 21 3 15"></polyline>
+                        <line x1="21" y1="3" x2="14" y2="10"></line>
+                        <line x1="3" y1="21" x2="10" y2="14"></line>
+                    </svg>
+                    Развернуть всё
+                </button>
+                <button class="btn-edit" onclick="collapseAll()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <polyline points="4 14 10 14 10 20"></polyline>
+                        <polyline points="20 10 14 10 14 4"></polyline>
+                        <line x1="14" y1="10" x2="21" y2="3"></line>
+                        <line x1="3" y1="21" x2="10" y2="14"></line>
+                    </svg>
+                    Свернуть всё
+                </button>
+                <button class="btn-edit" id="clearBtn" onclick="clearAll()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <path d="M20 20H7L3 16l9-9 9 9-2 2z"></path>
+                        <line x1="18" y1="9" x2="12" y2="15"></line>
+                    </svg>
+                    Очистить всё
+                </button>
+                <button class="btn-edit" id="deleteLineBtn" onmousedown="event.preventDefault()" onclick="deleteCurrentLine()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round;">
+                        <rect x="2" y="9" width="20" height="6" rx="1" style="fill: black; fill-opacity: 0.2;"></rect>
+                        <path d="M2 5h20M2 19h20"></path>
+                    </svg>
+                    Удалить строку
+                </button>
+                <button class="btn-edit" onclick="duplicateCurrentLine()" title="Дублировать строку">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <path d="M8 7h12" opacity="0.5"></path>
+                        <path d="M8 17h12"></path>
+                        <path d="M4 7v10h3"></path>
+                        <path d="M4 12h4"></path>
+                        <polyline points="17 14 20 17 17 20"></polyline>
+                    </svg>
+                    Дублировать строку
+                </button>
+                <button class="btn-edit" onmousedown="event.preventDefault()" onclick="moveEndWithSmoothScroll(area)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <line x1="19" y1="5" x2="19" y2="19"></line>
+                        <path d="M5 12h10"></path>
+                        <polyline points="11 8 15 12 11 16"></polyline>
+                    </svg>
+                    В конец строки
+                </button>
+                <button class="btn-edit" onmousedown="event.preventDefault()" onclick="moveStartWithSmoothScroll(area)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <line x1="5" y1="5" x2="5" y2="19"></line>
+                        <path d="M19 12H9"></path>
+                        <polyline points="13 8 9 12 13 16"></polyline>
+                    </svg>
+                    В начало строки
+                </button>
+                <button class="btn-edit" onclick="formatHTML()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                        <path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 5.2l1.4-1.4M17.8 12.8l1.4 1.4"></path>
+                        <path d="M3 21l9-9"></path>
+                        <circle cx="15" cy="9" r="2"></circle>
+                    </svg>
+                    Форматировать HTML код
+                </button>
+            </div>
+        </div>
+
+        <!-- Кнопка палитры -->
+        <button class="btn" id="color-picker-btn" title="Выбрать цвет">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 15.5 4.5 18.5 8 19.5C8.5 19.75 9 20.5 9 21.5C9 21.7761 9.22386 22 9.5 22H12Z"></path>
+                <circle cx="7.5" cy="10.5" r="1.5" fill="#FF5F5F" stroke="none"></circle>
+                <circle cx="12" cy="7.5" r="1.5" fill="#FFD24D" stroke="none"></circle>
+                <circle cx="16.5" cy="10.5" r="1.5" fill="#4D96FF" stroke="none"></circle>
+            </svg>
+        </button>
+        <input type="color" id="native-color-picker" style="display: none;">
+
+        <!-- Кнопки отменить/повторить -->
+        <button class="btn" id="undoBtn" onclick="doUndo()" title="Undo">
+            <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                <path d="M3 7v6h6"></path>
+                <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
+            </svg>
+        </button>
+        <button class="btn" id="redoBtn" onclick="doRedo()" title="Redo">
+            <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                <path d="M21 7v6h-6"></path>
+                <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"></path>
+            </svg>
+        </button>
+
+        <div id="toolsButton">
+            <button class="btn" onclick="doCut()">
+                <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                    <circle cx="6" cy="6" r="3"></circle>
+                    <circle cx="6" cy="18" r="3"></circle>
+                    <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+                    <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+                    <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+                </svg>
+            </button>
+            <button class="btn" onclick="doCopy()">
+                <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+            </button>
+            <button class="btn" onclick="doPaste()">
+                <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+                </svg>
+            </button>
+            <button class="btn" id="showKeyboardBtn" title="Показать/скрыть клавиатуру">
+                <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                    <rect x="2" y="5" width="20" height="14" rx="2" ry="2"></rect>
+                    <path d="M7 15h.01M12 15h.01M17 15h.01M7 11h.01M12 11h.01M17 11h.01"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Блок тегов -->
+    <div id="resultBlock" onclick="hideBlock()" title="свернуть панель">
+        <button class="btn-collapce" onclick="hideAllDropdowns()" title="Скрыть">
+            <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                <path d="M12 2v7m-3-3l3 3 3-3" />
+                <path d="M12 22v-7m-3 3l3-3 3 3" />
+                <line x1="4" y1="12" x2="20" y2="12" opacity="0.3" />
+            </svg>
+        </button>
+        <div id="tagBlock">
+            <button class="btn" onclick="insert(htmlSnipped)">html</button>
+            <button class="btn" onclick="insBlock('div')">div</button>
+            <button class="btn" onclick="insBlock('script')">script</button>
+            <button class="btn" onclick="insBlock('style')">style</button>
+            <button class="btn" onclick="insert('&lt;a href=&quot;&quot; &gt;&lt;/a&gt;')">a</button>
+            <button class="btn" onclick="insert('&lt;img src=&quot;&quot; alt=&quot;&quot;&gt;')">img</button>
+            <button class="btn" onclick="insBlock('p')">p</button>
+            <button class="btn" onclick="insert('&lt;br&gt;')">br</button>
+        </div>
+    </div>
+
+    <!-- Вкладки -->
+    <div class="tabs-wrapper">
+        <div class="tabs-container">
+            <div class="tab active" onclick="switchTab(0, this)" ondblclick="renameTab(this, 0)">Html.html</div>
+            <div class="tab" onclick="switchTab(1, this)" ondblclick="renameTab(this, 1)">Css.css</div>
+            <div class="tab" onclick="switchTab(2, this)" ondblclick="renameTab(this, 2)">Js.js</div>
+        </div>
+        <button class="add-tab" id="addTabBtn">+</button>
+    </div>
+
+    <!-- Область автозаполнения -->
+    <div id="autocomplete-list" class="autocomplete-suggestions"></div>
+
+    <!-- Область редактирования -->
+    <div id="editor-container">
+        <div id="folding-gutter"></div>
+        <div id="line-numbers">1</div>
+        <div id="line-marker"></div>
+        <div id="highlight-overlay"></div>
+        <textarea id="area" spellcheck="false"></textarea>
+    </div>
+
+    <!-- Дополнительная панель вставок -->
+    <div id="quick-panel">
+        <button class="btn" onclick="insert('\t')">
+            <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;">
+                <path d="M4 12h16m0 0l-6-6m6 6l-6 6"></path>
+            </svg>
+        </button>
+        <button class="btn" onclick="modifyIndents(false)">
+            <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                <path d="M11 12H21m-10 0l4-4m-4 4l4 4" transform="rotate(180 16 12)"></path>
+                <path d="M3 6h18M7 12h14M3 18h18" opacity="0.3"></path>
+            </svg>
+        </button>
+        <button class="btn" onclick="modifyIndents(true)">
+            <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                <path d="M21 12H11m0 0l4-4m-4 4l4 4"></path>
+                <path d="M3 6h18M3 12h4M3 18h18" opacity="0.3"></path>
+            </svg>
+        </button>
+        <button class="btn" id="backspaceBtn">
+            <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path>
+                <line x1="18" y1="9" x2="12" y2="15"></line>
+                <line x1="12" y1="9" x2="18" y2="15"></line>
+            </svg>
+        </button>
+        <button class="btn" onmousedown="event.preventDefault()" onclick="toggleComment()">
+            <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke: black; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;">
+                <path d="M7 8l-4 4 4 4M17 8l4 4-4 4"></path>
+                <path d="M10 8v4M10 16h.01M13 12h4"></path>
+            </svg>
+        </button>
+
+        <div id="quick-paste">
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insertTag('div')">&lt; div &gt;</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('class=&quot;&quot;')">class</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('id=&quot;&quot;')">id</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('style=&quot;&quot;')">style</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('onClick=&quot;&quot;')">onClick</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('alt=&quot;&quot;')">alt</button>
+        </div>
+    </div>
+
+    <!-- Знаковая панель -->
+    <div id="simbol-panel">
+        <div class="simvol-choise" id="simvol-html">
+            <button class="btn" id="btn28x28" onclick="insert('&lt;')">&lt;</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('&gt;')">&gt;</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('&lt;/')">&lt;/</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('=&quot;&quot; ')">=""</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('\\')">\</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('/')">/</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('-')">-</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert(':')">:</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert(';')">;</button>
+            <button class="btn" onmousedown="event.preventDefault()" id="roundBtn">( )</button>
+            <button class="btn" onmousedown="event.preventDefault()" id="curlyBtn">{ }</button>
+            <button class="btn" onmousedown="event.preventDefault()" id="squareBtn">[ ]</button>
+            <button class="btn" onmousedown="event.preventDefault()" id="quoteBtn">&quot;</button>
+            <button class="btn" onmousedown="event.preventDefault()" id="quote_Btn">&rsquo;</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('^')">^</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('=')">=</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('!')">!</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('?')">?</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('#')">#</button>
+            <button class="btn" onmousedown="event.preventDefault()" onclick="insert('_')">_</button>
+        </div>
+        <div class="simvol-choise" id="simvol-js"></div>
+        <div class="simvol-choise" id="simvol-css"></div>
+        <div class="simvol-choise" id="simvol-other"></div>
+    </div>
+
+    <!-- Перемещение каретки стрелками панель -->
+    <div id="cursor-joy">
+        <button class="joy-btn up" onclick="moveCursor('up')">
+            <svg width="100" height="100" viewBox="0 0 100 100">
+                <path d="M50 20 L80 80 L20 80 Z" fill="ghostWhite" />
+            </svg>
+        </button>
+        <div class="joy-row">
+            <button class="joy-btn left" onclick="moveCursor('left')">
+                <svg width="100" height="100" viewBox="0 0 100 100">
+                    <path d="M20 50 L80 20 L80 80 Z" fill="ghostWhite" />
+                </svg>
+            </button>
+            <button class="joy-btn down" onclick="moveCursor('down')">
+                <svg width="100" height="100" viewBox="0 0 100 100">
+                    <path d="M50 80 L20 20 L80 20 Z" fill="ghostWhite" />
+                </svg>
+            </button>
+            <button class="joy-btn right" onclick="moveCursor('right')">
+                <svg width="100" height="100" viewBox="0 0 100 100">
+                    <path d="M80 50 L20 80 L20 20 Z" fill="ghostWhite" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Контейнер для списка тегов -->
+    <div id="tagPopup">
+        <div id="popupHeader">
+            <span>Подсказки</span>
+            <button id="closePopupBtn">✕</button>
+        </div>
+        <div id="tagListContainer"></div>
+    </div>
+
+    <!-- Popup выбора цвета -->
+    <div id="colorPickerPopup" style="display:none; position:fixed; bottom:80px; left:10px; width:320px; max-width:95vw; background:#fff; border:1px solid #ccc; border-radius:8px; box-shadow:0 4px 15px rgba(0,0,0,0.3); z-index:10000; font-family:sans-serif; overflow:hidden;">
+        <!-- Шапка -->
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-bottom:1px solid #eee;">
+            <span style="font-size:12px; color:#888; text-transform:uppercase; letter-spacing:0.5px;">Выбор цвета</span>
+            <button id="closeColorPickerBtn" style="border:none; background:transparent; font-size:18px; color:#666; cursor:pointer; padding:0 4px;">✕</button>
+        </div>
+        <!-- Переключатель вкладок -->
+        <div style="display:flex; border-bottom:1px solid #eee;">
+            <button class="cp-tab-btn active" data-tab="picker" style="flex:1; padding:8px; border:none; background:#fff; font-size:12px; cursor:pointer; border-bottom:2px solid #007bff;">Пикер</button>
+            <button class="cp-tab-btn" data-tab="shades" style="flex:1; padding:8px; border:none; background:#f0f0f0; font-size:12px; cursor:pointer; border-bottom:2px solid transparent;">Оттенки</button>
+            <button class="cp-tab-btn" data-tab="palette" style="flex:1; padding:8px; border:none; background:#f0f0f0; font-size:12px; cursor:pointer; border-bottom:2px solid transparent;">Палитра</button>
+        </div>
+        
+        <!-- Вкладка: Гексагональный пикер -->
+        <div id="cpTabPicker" style="padding:10px;">
+            <canvas id="cpHexCanvas" width="280" height="280" style="width:100%; max-width:280px; display:block; margin:0 auto; cursor:crosshair; touch-action:none;"></canvas>
+            <div id="cpHexCursor" style="position:absolute; width:14px; height:14px; border:2px solid #fff; border-radius:50%; box-shadow:0 0 3px rgba(0,0,0,0.6); pointer-events:none; display:none; transform:translate(-50%,-50%);"></div>
+            <div style="margin-top:8px;">
+                <div style="font-size:11px; color:#666; margin-bottom:4px;">Прозрачность: <span id="cpAlphaLabel">100%</span></div>
+                <input type="range" id="cpAlphaSlider" min="0" max="100" value="100" style="width:100%; height:20px;">
+            </div>
+        </div>
+        
+        <!-- Вкладка: Оттенки (вертикальные градиенты) -->
+        <div id="cpTabShades" style="padding:10px; display:none; max-height:400px; overflow-y:auto;">
+            <div id="shadesContainer" style="display:flex; gap:6px; overflow-x:auto; padding-bottom:4px;"></div>
+        </div>
+        
+        <!-- Вкладка: Палитра (коллекция) -->
+        <div id="cpTabPalette" style="padding:10px; display:none;">
+            <div id="colorGrid" style="display:grid; grid-template-columns:repeat(6, 1fr); gap:4px;"></div>
+        </div>
+        
+        <!-- Превью и значения (общие) -->
+        <div style="padding:0 10px 10px 10px; border-top:1px solid #eee;">
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                <div id="colorPreview" style="width:36px; height:36px; border:1px solid #ccc; border-radius:4px; background:#000; flex-shrink:0;"></div>
+                <div style="flex:1; min-width:0;">
+                    <div id="colorValueHex" style="font-family:monospace; font-size:12px; color:#333;">#000000</div>
+                    <div id="colorValueRgba" style="font-family:monospace; font-size:11px; color:#888;">rgba(0,0,0,1)</div>
+                </div>
+            </div>
+            <div style="display:flex; gap:4px; margin-bottom:8px;">
+                <button class="color-format-btn active" data-format="hex" style="flex:1; padding:6px; border:1px solid #ccc; background:#f0f0f0; border-radius:4px; font-size:12px; cursor:pointer;">HEX</button>
+                <button class="color-format-btn" data-format="rgba" style="flex:1; padding:6px; border:1px solid #ccc; background:#f0f0f0; border-radius:4px; font-size:12px; cursor:pointer;">ARGB</button>
+            </div>
+            <button id="insertColorBtn" style="width:100%; padding:8px; background:#007bff; color:#fff; border:none; border-radius:4px; font-size:13px; cursor:pointer;">Вставить цвет</button>
+        </div>
+    </div>
+
+    <!-- Модалка превью -->
+    <div id="previewOverlay" class="overlay">
+        <div class="preview-header">
+            <button onclick="hidePreview()" style="background:#33000D; border-radius: 5px;">
+                <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round;">
+                    <g stroke="black" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" fill="black" />
+                    </g>
+                    <g stroke="red" stroke-width="2.5">
+                        <line x1="4" y1="4" x2="20" y2="20" />
+                        <line x1="20" y1="4" x2="4" y2="20" />
+                    </g>
+                </svg>
+            </button>
+            <span style="color:white; padding-top:5px">Предпросмотр:</span>
+            <button onclick="hidePreview()" style="background:#33000D; border-radius: 5px;">
+                <svg width="22" height="22" viewBox="0 0 24 24" style="pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round;">
+                    <g stroke="black" stroke-width="2">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" fill="black" />
+                    </g>
+                    <g stroke="red" stroke-width="2.5">
+                        <line x1="4" y1="4" x2="20" y2="20" />
+                        <line x1="20" y1="4" x2="4" y2="20" />
+                    </g>
+                </svg>
+            </button>
+        </div>
+        <iframe id="previewFrame"></iframe>
+    </div>
+
+    <!-- Для загрузки -->
+    <input type="file" id="fileInput" style="display:none" onchange="handleFileSelect(this)">
+
+    <!-- Уведомление -->
+    <div id="toast" style="position:fixed; bottom:100px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.8); color:white; padding:10px 18px; border-radius:8px; font-size:14px; z-index:9999; opacity:0; transition:opacity 0.3s; pointer-events:none; font-family:sans-serif;"></div>
+
+    <!-- Скрипты -->
+    <script src="js/script.js"></script>
+    <script src="js/cursor-joy.js"></script>
+    <script src="js/tab.js"></script>
+    <script src="js/dropdown.js"></script>
+    <script src="js/tools.js"></script>
+    <script src="js/redact.js"></script>
+    <script src="js/quick-panel.js"></script>
+    <script src="js/color-picker.js"></script>
+    <script src="js/preview.js"></script>
+    <script src="js/htmlSnipped.js"></script>
+    <script src="js/showBlock.js"></script>
+    <script src="js/insertTag.js"></script>
+    <script src="js/insert.js"></script>
+    <script src="js/folding.js"></script>
+    <script src="js/filesys.js"></script>
+</body>
+</html>
