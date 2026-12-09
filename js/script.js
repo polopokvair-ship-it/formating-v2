@@ -4,6 +4,25 @@ let internalBuffer = '';
 let hideTimer;
 
 // ============================================================
+// ДЕБАУНС для updateEditor
+// ============================================================
+let updateEditorTimer = null;
+const UPDATE_DELAY = 300;
+
+function scheduleUpdateEditor() {
+    if (updateEditorTimer) clearTimeout(updateEditorTimer);
+    updateEditorTimer = setTimeout(() => {
+        updateEditorTimer = null;
+        updateEditor();
+    }, UPDATE_DELAY);
+}
+
+// ============================================================
+// ЛИМИТ РАЗМЕРА для подсветки синтаксиса
+// ============================================================
+const HIGHLIGHT_LIMIT = 50000;
+
+// ============================================================
 // СИСТЕМА ЛОГИРОВАНИЯ
 // ============================================================
 const debugLog = [];
@@ -92,13 +111,27 @@ updateEditor();
 
 area.addEventListener('input', () => {
     if (typeof unfoldAllOnEdit === 'function') unfoldAllOnEdit();
-    updateEditor(); 
+    scheduleUpdateEditor();
     saveToLocalStorage();
 });
 
 area.addEventListener('scroll', syncScroll);
-area.addEventListener('click', updateEditor);
-area.addEventListener('keyup', updateEditor);
+
+area.addEventListener('click', () => {
+    if (updateEditorTimer) {
+        clearTimeout(updateEditorTimer);
+        updateEditorTimer = null;
+    }
+    updateEditor();
+});
+
+area.addEventListener('keyup', () => {
+    if (updateEditorTimer) {
+        clearTimeout(updateEditorTimer);
+        updateEditorTimer = null;
+    }
+    updateEditor();
+});
 
 document.querySelectorAll('.btn[data-tag]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -143,33 +176,33 @@ area.addEventListener('keydown', (e) => {
     // АВТОФОРМАТИРОВАНИЕ ПРИ ENTER
     if (e.key === 'Enter') {
         e.preventDefault();
-
+        
         const cursorPos = area.selectionStart;
         const textBefore = area.value.substring(0, cursorPos);
         const linesBefore = textBefore.split('\n');
         const currentLineIdx = linesBefore.length - 1;
         const lastLine = linesBefore[currentLineIdx];
         const indent = lastLine.match(/^\s*/)[0];
-
+        
         // Вставляем перенос строки с отступом
         document.execCommand('insertText', false, '\n' + indent);
-
-        // Порядковый номер новой пустой строки среди всех пустых строк
+        
+        // Считаем порядковый номер новой пустой строки
         const fullLines = area.value.split('\n');
         let emptyCount = 0;
         for (let i = 0; i <= currentLineIdx + 1; i++) {
             if (fullLines[i].trim() === '') emptyCount++;
         }
-
+        
         log("Enter: новая пустая строка #" + emptyCount);
         formatHTML(emptyCount);
-
+        
         // Скролл к курсору
         setTimeout(() => {
-            const lineHeight = 21;
+            const lineHeight = 21; 
             const cursorY = (area.value.substring(0, area.selectionStart).split('\n').length) * lineHeight;
             const visibleBottom = area.scrollTop + area.offsetHeight;
-            if (cursorY > visibleBottom - 40) area.scrollTop += lineHeight + 20;
+            if (cursorY > visibleBottom - 40) area.scrollTop += lineHeight + 20; 
             if (typeof syncScroll === 'function') syncScroll();
             if (typeof updateEditor === 'function') updateEditor();
         }, 0);
@@ -178,40 +211,38 @@ area.addEventListener('keydown', (e) => {
 });
 
 /*
-** ФОРМАТИРОВАНИЕ HTML — алгоритм из готовых beautifier'ов:
-** 1) СТЕК открытых тегов (а не счётчик) — закрывающий тег сбрасывает уровень
-**    на позицию соответствующего открывающего. Это устраняет «уезжающие» отступы.
-** 2) Содержимое script / style / pre / textarea НЕ трогаем (raw-режим),
-**    как рекомендуют готовые форматировщики.
-** 3) Пустые строки сохраняются 1-к-1.
-** emptyLineIndex — порядковый номер пустой строки, в начало которой ставим курсор.
+** ФОРМАТИРОВАНИЕ HTML — алгоритм со стеком тегов:
+** 1) Стек открытых тегов — закрывающий тег сбрасывает уровень на позицию открывающего
+** 2) Содержимое script/style/pre/textarea не трогаем (raw-режим)
+** 3) Пустые строки сохраняются 1-к-1
+** emptyLineIndex — порядковый номер пустой строки, в начало которой ставим курсор
 */
 function formatHTML(emptyLineIndex) {
     log("formatHTML start, emptyLineIndex=" + (emptyLineIndex || 'none'));
     const html = area.value;
-
+    
     const useTab = html.includes('\t');
     const indentChar = useTab ? '\t' : '    ';
-
+    
     const voidTags = ['br','hr','img','input','link','meta','source','wbr','col','base','area','embed','param','track'];
     const rawTags = ['script','style','pre','textarea'];
-
+    
     const lines = html.split('\n');
     const stack = [];
     let rawMode = false;
     let rawTagName = '';
     const out = [];
-
+    
     const extractName = (s) => {
         const m = s.match(/^<\/?\s*([a-zA-Z][a-zA-Z0-9]*)/i);
         return m ? m[1].toLowerCase() : '';
     };
-
+    
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         const trimmed = line.trim();
-
-        // === RAW-РЕЖИМ: печатаем строки как есть, не меняя отступы ===
+        
+        // RAW-РЕЖИМ: печатаем как есть
         if (rawMode) {
             out.push(line);
             if (trimmed.startsWith('</')) {
@@ -223,42 +254,42 @@ function formatHTML(emptyLineIndex) {
             }
             continue;
         }
-
+        
         // Пустая строка — сохраняем как есть
         if (trimmed === '') {
             out.push('');
             continue;
         }
-
+        
         const ind = indentChar.repeat(stack.length);
-
-        // Комментарий или doctype — печатаем с текущим отступом, стек не трогаем
+        
+        // Комментарий или doctype — печатаем с текущим отступом
         if (trimmed.startsWith('<!--') || trimmed.startsWith('<!')) {
             out.push(ind + trimmed);
             continue;
         }
-
-        // Закрывающий тег
+        
+        // Закрывающий тег — сбрасываем стек на позицию открывающего
         if (trimmed.startsWith('</')) {
             const nm = extractName(trimmed);
             const idx = stack.lastIndexOf(nm);
             if (idx !== -1) {
-                stack.length = idx;   // сбрасываем стек на позицию открывающего
+                stack.length = idx;
             }
             out.push(indentChar.repeat(stack.length) + trimmed);
             continue;
         }
-
+        
         // Открывающий тег
         if (trimmed.startsWith('<')) {
             const nm = extractName(trimmed);
             const selfClose = trimmed.endsWith('/>');
             const isVoid = voidTags.includes(nm);
             const hasBothTags = nm && trimmed.startsWith('<' + nm) && trimmed.includes('</' + nm + '>');
-
+            
             out.push(ind + trimmed);
-
-            // Raw-блок: содержимое не форматируем
+            
+            // Raw-блок
             if (rawTags.includes(nm) && !selfClose && !hasBothTags) {
                 rawMode = true;
                 rawTagName = nm;
@@ -267,16 +298,16 @@ function formatHTML(emptyLineIndex) {
             }
             continue;
         }
-
-        // Обычный текст (вне тегов)
+        
+        // Обычный текст
         out.push(ind + trimmed);
     }
-
+    
     const res = out.join('\n');
-
+    
     area.value = res;
     if (typeof tabs !== 'undefined') tabs[currentTabIndex].folds = [];
-
+    
     // Восстановление курсора в начало нужной пустой строки
     if (emptyLineIndex && emptyLineIndex > 0) {
         const outLines = res.split('\n');
@@ -302,7 +333,7 @@ function formatHTML(emptyLineIndex) {
             log("formatHTML: пустая строка #" + emptyLineIndex + " НЕ найдена");
         }
     }
-
+    
     log("formatHTML end");
     updateEditor();
     saveToLocalStorage();
@@ -327,7 +358,7 @@ function highlightHTML(text) {
     let result = '';
     let i = 0;
     const len = text.length;
-
+    
     while (i < len) {
         if (text.substr(i, 4) === '<!--') {
             const end = text.indexOf('-->', i);
@@ -336,13 +367,13 @@ function highlightHTML(text) {
             i = closeLen;
             continue;
         }
-
+        
         if (text[i] === '<' && text[i + 1] !== ' ') {
             const end = text.indexOf('>', i);
             if (end !== -1) {
                 const tagContent = text.substring(i + 1, end);
                 let tagHtml = `<span class="hl-bracket">&lt;</span>`;
-
+                
                 const tagMatch = tagContent.match(/^([\/]?)([a-zA-Z][a-zA-Z0-9]*)([\s\S]*)$/);
                 if (tagMatch) {
                     const slash = tagMatch[1];
@@ -355,22 +386,22 @@ function highlightHTML(text) {
                 } else {
                     tagHtml += `<span class="hl-tag">${escapeHtml(tagContent)}</span>`;
                 }
-
+                
                 tagHtml += `<span class="hl-bracket">&gt;</span>`;
                 result += tagHtml;
                 i = end + 1;
                 continue;
             }
         }
-
+        
         let nextSpecial = len;
         const nextTag = text.indexOf('<', i);
         if (nextTag !== -1 && nextTag < nextSpecial) nextSpecial = nextTag;
-
+        
         result += escapeHtml(text.substring(i, nextSpecial));
         i = nextSpecial;
     }
-
+    
     return result;
 }
 
@@ -378,23 +409,23 @@ function highlightAttributes(attrString) {
     let result = '';
     let i = 0;
     const len = attrString.length;
-
+    
     while (i < len) {
         if (/\s/.test(attrString[i])) {
             result += escapeHtml(attrString[i]);
             i++;
             continue;
         }
-
+        
         const attrMatch = attrString.substring(i).match(/^([a-zA-Z_:][a-zA-Z0-9_.:-]*)(\s*=\s*)?/);
         if (attrMatch) {
             result += `<span class="hl-attr">${attrMatch[1]}</span>`;
             i += attrMatch[1].length;
-
+            
             if (attrMatch[2]) {
                 result += escapeHtml(attrMatch[2]);
                 i += attrMatch[2].length;
-
+                
                 const quote = attrString[i];
                 if (quote === '"' || quote === "'") {
                     const endQuote = attrString.indexOf(quote, i + 1);
@@ -409,11 +440,11 @@ function highlightAttributes(attrString) {
             }
             continue;
         }
-
+        
         result += escapeHtml(attrString[i]);
         i++;
     }
-
+    
     return result;
 }
 
@@ -422,7 +453,7 @@ function highlightCSS(text) {
     let i = 0;
     const len = text.length;
     let inBlock = false;
-
+    
     while (i < len) {
         if (text.substr(i, 2) === '/*') {
             const end = text.indexOf('*/', i);
@@ -431,7 +462,7 @@ function highlightCSS(text) {
             i = closeLen;
             continue;
         }
-
+        
         if (text[i] === '"' || text[i] === "'") {
             const quote = text[i];
             const end = text.indexOf(quote, i + 1);
@@ -440,33 +471,33 @@ function highlightCSS(text) {
             i = closeLen;
             continue;
         }
-
+        
         if (text[i] === '{') {
             result += '<span class="hl-bracket">{</span>';
             inBlock = true;
             i++;
             continue;
         }
-
+        
         if (text[i] === '}') {
             result += '<span class="hl-bracket">}</span>';
             inBlock = false;
             i++;
             continue;
         }
-
+        
         if (text[i] === ':' && inBlock) {
             result += '<span class="hl-punct">:</span>';
             i++;
             continue;
         }
-
+        
         if (text[i] === ';' && inBlock) {
             result += '<span class="hl-punct">;</span>';
             i++;
             continue;
         }
-
+        
         if (!inBlock) {
             let selEnd = i;
             while (selEnd < len && text[selEnd] !== '{' && text[selEnd] !== '\n') {
@@ -478,16 +509,16 @@ function highlightCSS(text) {
                 continue;
             }
         }
-
+        
         if (inBlock) {
             const lineEnd = text.indexOf('\n', i);
             const blockEnd = text.indexOf('}', i);
-            const end = lineEnd === -1 ? (blockEnd === -1 ? len : blockEnd) :
+            const end = lineEnd === -1 ? (blockEnd === -1 ? len : blockEnd) : 
                         (blockEnd === -1 ? lineEnd : Math.min(lineEnd, blockEnd));
-
+            
             const segment = text.substring(i, end);
             const colonPos = segment.indexOf(':');
-
+            
             if (colonPos !== -1) {
                 result += `<span class="hl-css-prop">${escapeHtml(segment.substring(0, colonPos))}</span>`;
                 result += '<span class="hl-punct">:</span>';
@@ -498,23 +529,23 @@ function highlightCSS(text) {
             i = end;
             continue;
         }
-
+        
         result += escapeHtml(text[i]);
         i++;
     }
-
+    
     return result;
 }
 
 function highlightJS(text) {
-    const keywords = ['function', 'var', 'let', 'const', 'if', 'else', 'for', 'while', 'do', 'return',
+    const keywords = ['function', 'var', 'let', 'const', 'if', 'else', 'for', 'while', 'do', 'return', 
                       'class', 'new', 'this', 'true', 'false', 'null', 'undefined', 'typeof', 'instanceof',
                       'switch', 'case', 'break', 'continue', 'try', 'catch', 'finally', 'throw', 'async', 'await'];
-
+    
     let result = '';
     let i = 0;
     const len = text.length;
-
+    
     while (i < len) {
         if (text.substr(i, 2) === '//') {
             const end = text.indexOf('\n', i);
@@ -523,7 +554,7 @@ function highlightJS(text) {
             i = closeLen;
             continue;
         }
-
+        
         if (text.substr(i, 2) === '/*') {
             const end = text.indexOf('*/', i);
             const closeLen = end === -1 ? len : end + 2;
@@ -531,7 +562,7 @@ function highlightJS(text) {
             i = closeLen;
             continue;
         }
-
+        
         if (text[i] === '"' || text[i] === "'" || text[i] === '`') {
             const quote = text[i];
             let end = i + 1;
@@ -544,7 +575,7 @@ function highlightJS(text) {
             i = closeLen;
             continue;
         }
-
+        
         if (/[0-9]/.test(text[i]) && (i === 0 || /[^a-zA-Z0-9_$]/.test(text[i-1]))) {
             let numEnd = i;
             while (numEnd < len && /[0-9.xXa-fA-F_]/.test(text[numEnd])) numEnd++;
@@ -552,12 +583,12 @@ function highlightJS(text) {
             i = numEnd;
             continue;
         }
-
+        
         if (/[a-zA-Z_$]/.test(text[i])) {
             let idEnd = i;
             while (idEnd < len && /[a-zA-Z0-9_$]/.test(text[idEnd])) idEnd++;
             const id = text.substring(i, idEnd);
-
+            
             if (keywords.includes(id)) {
                 result += `<span class="hl-js-keyword">${id}</span>`;
             } else if (text[idEnd] === '(') {
@@ -568,17 +599,24 @@ function highlightJS(text) {
             i = idEnd;
             continue;
         }
-
+        
         result += escapeHtml(text[i]);
         i++;
     }
-
+    
     return result;
 }
 
 function updateHighlightOverlay() {
     if (!highlightOverlay) return;
     const text = area.value;
+    
+    // Не подсвечиваем большие файлы — зависает
+    if (text.length > HIGHLIGHT_LIMIT) {
+        highlightOverlay.textContent = text;
+        return;
+    }
+    
     const tabName = (typeof tabs !== 'undefined' && tabs[currentTabIndex]) ? tabs[currentTabIndex].name : '';
     const highlighted = highlightSyntax(text, tabName);
     highlightOverlay.innerHTML = highlighted + (text.endsWith('\n') ? ' ' : '');
@@ -592,7 +630,7 @@ function updateRowHighlight() {
 
     const textBefore = area.value.substring(0, area.selectionStart);
     const lineIndex = textBefore.split('\n').length - 1;
-
+ 
     const topPos = (lineIndex * lineHeight) + paddingTop - area.scrollTop;
 
     lineMarker.style.top = topPos + 'px';
@@ -609,7 +647,7 @@ function updateRowHighlight() {
 
 function updateEditor() {
     if (!area) return;
-
+    
     const linesCount = area.value.split('\n').length;
     let numbersHtml = '';
 
@@ -620,7 +658,7 @@ function updateEditor() {
     }
 
     lineNumbers.innerHTML = numbersHtml;
-
+    
     updateRowHighlight();
     updateHighlightOverlay();
 
@@ -649,7 +687,7 @@ function saveToLocalStorage() {
         localStorage.setItem('offline_tabs', JSON.stringify(copy));
         localStorage.setItem('offline_current_index', currentTabIndex);
     }
-    localStorage.setItem('offline_text', area.value);
+    localStorage.setItem('offline_text', area.value); 
 }
 
 function save() {
