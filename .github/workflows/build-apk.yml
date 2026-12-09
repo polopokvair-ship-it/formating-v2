@@ -7,10 +7,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # === 1. Скачиваем код из репозитория ===
       - uses: actions/checkout@v4
 
-      # === 2. Устанавливаем Node.js и Java ===
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -20,7 +18,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # === 3. Распаковываем исходники из архива ===
       - name: Prepare web files
         run: |
           mkdir -p www
@@ -37,17 +34,14 @@ jobs:
           echo "=== Files in www ==="
           ls -la www/
 
-      # === 4. Устанавливаем Capacitor и плагины ===
       - name: Install Capacitor
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem
-          npm install -D @capacitor/assets
+          npm install
           rm -rf android
           npx cap init "FormatingV" "com.formatingv.app" --web-dir www
           npx cap add android
           npx cap sync android
 
-      # === 5. Генерируем иконку и splash screen из папки assets/ ===
       - name: Generate icons and splash
         run: |
           if [ -f "assets/icon.png" ]; then
@@ -61,14 +55,16 @@ jobs:
             echo "assets/splash.png not found, skipping splash"
           fi
 
-      # === 6. Патчим AndroidManifest.xml ===
       - name: Patch AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           STYLES="android/app/src/main/res/values/styles.xml"
 
-          # Добавляем разрешения
-          sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.INTERNET" />\n    <application android:requestLegacyExternalStorage="true"|' "$MANIFEST"
+          # Удаляем дублирующее разрешение INTERNET (оно уже есть в Capacitor)
+          sed -i '/android.permission.INTERNET/d' "$MANIFEST"
+
+          # Добавляем остальные разрешения перед <application
+          sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <application android:requestLegacyExternalStorage="true"|' "$MANIFEST"
 
           # Портретная ориентация
           sed -i 's|<activity|<activity android:screenOrientation="portrait"|' "$MANIFEST"
@@ -76,75 +72,69 @@ jobs:
           # Полноэкранный режим
           sed -i 's|</style>|<item name="android:windowFullscreen">true</item></style>|' "$STYLES"
 
-      # === 7. Создаём MainActivity с DownloadListener ===
       - name: Create MainActivity
         run: |
           mkdir -p android/app/src/main/java/com/formatingv/app
           cat > android/app/src/main/java/com/formatingv/app/MainActivity.java << 'EOF'
           package com.formatingv.app;
 
-          import android.os.Bundle;
-          import android.os.Environment;
           import android.app.DownloadManager;
           import android.content.Context;
           import android.net.Uri;
-          import android.webkit.WebView;
+          import android.os.Bundle;
+          import android.os.Environment;
           import android.webkit.DownloadListener;
           import android.webkit.URLUtil;
+          import android.webkit.WebView;
           import android.widget.Toast;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
+
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-                  runOnUiThread(() -> {
-                      WebView webView = getBridge().getWebView();
-                      if (webView != null) {
-                          webView.getSettings().setJavaScriptEnabled(true);
-                          webView.getSettings().setDomStorageEnabled(true);
-                          webView.getSettings().setAllowFileAccess(true);
 
-                          webView.setDownloadListener(new DownloadListener() {
-                              @Override
-                              public void onDownloadStart(String url, String userAgent,
-                                      String contentDisposition, String mimetype,
-                                      long contentLength) {
-                                  try {
-                                      DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-                                      String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
-                                      if (fileName == null || fileName.isEmpty()) {
-                                          fileName = "file_" + System.currentTimeMillis() + ".txt";
-                                      }
-                                      request.setMimeType(mimetype);
-                                      request.addRequestHeader("User-Agent", userAgent);
-                                      request.setDescription("Сохранение");
-                                      request.setTitle(fileName);
-                                      request.allowScanningByMediaScanner();
-                                      request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                                      request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-                                      DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                                      dm.enqueue(request);
-                                      runOnUiThread(() -> Toast.makeText(MainActivity.this, "Сохранено: " + fileName, Toast.LENGTH_LONG).show());
-                                  } catch (Exception e) {
-                                      runOnUiThread(() -> Toast.makeText(MainActivity.this, "Ошибка: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                  final WebView webView = getBridge().getWebView();
+                  if (webView != null) {
+                      webView.setDownloadListener(new DownloadListener() {
+                          @Override
+                          public void onDownloadStart(String url, String userAgent,
+                                  String contentDisposition, String mimetype,
+                                  long contentLength) {
+                              try {
+                                  String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                                  if (fileName == null || fileName.isEmpty()) {
+                                      fileName = "file_" + System.currentTimeMillis() + ".txt";
                                   }
+                                  DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                                  request.setMimeType(mimetype);
+                                  request.addRequestHeader("User-Agent", userAgent);
+                                  request.setTitle(fileName);
+                                  request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                                  request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+
+                                  DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                                  if (dm != null) {
+                                      dm.enqueue(request);
+                                      Toast.makeText(MainActivity.this, "Сохранено: " + fileName, Toast.LENGTH_LONG).show();
+                                  }
+                              } catch (Exception e) {
+                                  Toast.makeText(MainActivity.this, "Ошибка: " + e.getMessage(), Toast.LENGTH_LONG).show();
                               }
-                          });
-                      }
-                  });
+                          }
+                      });
+                  }
               }
           }
           EOF
 
-      # === 8. Собираем APK ===
       - name: Build APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      # === 9. Загружаем APK в артефакты ===
       - uses: actions/upload-artifact@v4
         with:
           name: FormatingV-APK
