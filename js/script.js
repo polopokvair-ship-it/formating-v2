@@ -6,6 +6,34 @@ let hideTimer;
 let updateEditorTimer = null;
 const UPDATE_DELAY = 300;
 
+const AUTOSAVE_INTERVAL = 30000;
+let autosaveTimer = null;
+
+function startAutosave() {
+    if (autosaveTimer) clearInterval(autosaveTimer);
+    const saved = localStorage.getItem('autosave_enabled');
+    const enabled = saved !== '0';
+    if (!enabled) {
+        log("autosave: не запущен (отключён в настройках)");
+        return;
+    }
+    autosaveTimer = setInterval(() => {
+        if (typeof saveToLocalStorage === 'function') {
+            saveToLocalStorage();
+            log("autosave: сохранено");
+        }
+    }, AUTOSAVE_INTERVAL);
+    log("autosave: запущен (интервал " + (AUTOSAVE_INTERVAL/1000) + " сек)");
+}
+
+function stopAutosave() {
+    if (autosaveTimer) {
+        clearInterval(autosaveTimer);
+        autosaveTimer = null;
+        log("autosave: остановлен");
+    }
+}
+
 function scheduleUpdateEditor() {
     if (updateEditorTimer) clearTimeout(updateEditorTimer);
     updateEditorTimer = setTimeout(() => {
@@ -13,6 +41,8 @@ function scheduleUpdateEditor() {
         updateEditor();
     }, UPDATE_DELAY);
 }
+
+const HIGHLIGHT_LIMIT = 15000;
 
 const debugLog = [];
 function log(msg) {
@@ -93,6 +123,17 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
     renderTabs();
+    if (typeof loadSettings === 'function') loadSettings();
+    startAutosave();
+    
+    // Закрытие dropdown'ов при клике на кнопку цвета
+    if (colorBtn) {
+        colorBtn.addEventListener('click', () => {
+            if (typeof hideAllDropdowns === 'function') hideAllDropdowns();
+            const resultBlock = document.getElementById('resultBlock');
+            if (resultBlock) resultBlock.style.display = 'none';
+        });
+    }
 });
 
 area.focus();
@@ -179,11 +220,37 @@ area.addEventListener('keydown', (e) => {
         }, 0);
         return;
     }
+
+    if ((e.ctrlKey || e.metaKey) && e.key === 'l') {
+        e.preventDefault();
+        selectCurrentLine();
+        return;
+    }
 });
 
-/*
-** ФОРМАТИРОВАНИЕ HTML — стек тегов
-*/
+function selectCurrentLine() {
+    if (!area) return;
+    
+    const resultBlock = document.getElementById('resultBlock');
+    if (resultBlock) {
+        resultBlock.style.display = 'none';
+    }
+    
+    document.querySelectorAll('.dropdown-content').forEach(dc => {
+        dc.style.display = 'none';
+    });
+    
+    const pos = area.selectionStart;
+    const text = area.value;
+    let lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+    let lineEnd = text.indexOf('\n', pos);
+    if (lineEnd === -1) lineEnd = text.length;
+    area.setSelectionRange(lineStart, lineEnd);
+    area.focus();
+    const lineNum = text.substring(0, pos).split('\n').length;
+    log("selectCurrentLine: выделена строка " + lineNum);
+}
+
 function formatHTML(emptyLineIndex) {
     log("formatHTML start, emptyLineIndex=" + (emptyLineIndex || 'none'));
     const html = area.value;
@@ -198,7 +265,7 @@ function formatHTML(emptyLineIndex) {
     const rawTags = ['script','style','pre','textarea'];
 
     const lines = html.split('\n');
-    log("formatHTML: входных строк=" + lines.length + ", длина текста=" + html.length + ", тип=" + (isJs ? 'JS' : isCss ? 'CSS' : 'HTML'));
+    log("formatHTML: входных строк=" + lines.length + ", длина=" + html.length + ", тип=" + (isJs ? 'JS' : isCss ? 'CSS' : 'HTML'));
 
     const stack = [];
     let rawMode = false;
@@ -214,14 +281,12 @@ function formatHTML(emptyLineIndex) {
         const line = lines[i];
         const trimmed = line.trim();
 
-        // JS/CSS: форматирование по { и } с учётом строк и комментариев
         if (isJs || isCss) {
             if (trimmed === '') {
                 out.push('');
                 continue;
             }
 
-            // Считаем только { и }, игнорируя строки и комментарии
             let openCount = 0;
             let closeCount = 0;
             let inString = false;
@@ -253,18 +318,12 @@ function formatHTML(emptyLineIndex) {
             }
 
             const startsWithClose = trimmed.startsWith('}') || trimmed.startsWith(']');
-
-            // Отступ: если строка начинается с закрывающей скобки — на уровень меньше
             let currentIndent = stack.length;
-            if (startsWithClose && currentIndent > 0) {
-                currentIndent--;
-            }
+            if (startsWithClose && currentIndent > 0) currentIndent--;
 
-            // Выводим строку с текущим отступом
             const ind = indentChar.repeat(currentIndent);
             out.push(ind + trimmed);
 
-            // Обновляем стек: добавляем открытые, убираем закрытые
             const netChange = openCount - closeCount;
             if (netChange > 0) {
                 for (let i = 0; i < netChange; i++) stack.push('{');
@@ -273,11 +332,9 @@ function formatHTML(emptyLineIndex) {
                     if (stack.length > 0) stack.pop();
                 }
             }
-
             continue;
         }
 
-        // HTML: исходное форматирование
         if (rawMode) {
             out.push(line);
             if (trimmed.startsWith('</')) {
@@ -368,8 +425,303 @@ function formatHTML(emptyLineIndex) {
     saveToLocalStorage();
 }
 
+function escapeHtml(text) {
+    return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function highlightSyntax(text, tabName) {
+    if (!text) return '';
+    const name = (tabName || '').toLowerCase();
+    if (name.endsWith('.css')) return highlightCSS(text);
+    if (name.endsWith('.js') || name.endsWith('.mjs')) return highlightJS(text);
+    return highlightHTML(text);
+}
+
+function highlightHTML(text) {
+    let result = '';
+    let i = 0;
+    const len = text.length;
+    const startTime = Date.now();
+
+    while (i < len) {
+        if (text.substr(i, 4) === '<!--') {
+            const end = text.indexOf('-->', i);
+            const closeLen = end === -1 ? len : end + 3;
+            result += `<span class="hl-comment">${escapeHtml(text.substring(i, closeLen))}</span>`;
+            i = closeLen;
+            continue;
+        }
+
+        if (text[i] === '<' && text[i + 1] !== ' ') {
+            const end = text.indexOf('>', i);
+            if (end !== -1) {
+                const tagContent = text.substring(i + 1, end);
+                let tagHtml = `<span class="hl-bracket">&lt;</span>`;
+
+                const tagMatch = tagContent.match(/^([\/]?)([a-zA-Z][a-zA-Z0-9]*)([\s\S]*)$/);
+                if (tagMatch) {
+                    const slash = tagMatch[1];
+                    const tagName = tagMatch[2];
+                    const rest = tagMatch[3];
+                    tagHtml += `<span class="hl-tag">${slash}${tagName}</span>`;
+                    if (rest) tagHtml += highlightAttributes(rest);
+                } else {
+                    tagHtml += `<span class="hl-tag">${escapeHtml(tagContent)}</span>`;
+                }
+
+                tagHtml += `<span class="hl-bracket">&gt;</span>`;
+                result += tagHtml;
+                i = end + 1;
+                continue;
+            }
+        }
+
+        let nextSpecial = len;
+        const nextTag = text.indexOf('<', i);
+        if (nextTag !== -1 && nextTag < nextSpecial) nextSpecial = nextTag;
+
+        result += escapeHtml(text.substring(i, nextSpecial));
+        i = nextSpecial;
+
+        if (i % 2000 === 0 && Date.now() - startTime > 800) {
+            log("highlightHTML: превышено время, останавливаемся на позиции " + i);
+            result += escapeHtml(text.substring(i));
+            break;
+        }
+    }
+
+    return result;
+}
+
+function highlightAttributes(attrString) {
+    let result = '';
+    let i = 0;
+    const len = attrString.length;
+
+    while (i < len) {
+        if (/\s/.test(attrString[i])) {
+            result += escapeHtml(attrString[i]);
+            i++;
+            continue;
+        }
+
+        const attrMatch = attrString.substring(i).match(/^([a-zA-Z_:][a-zA-Z0-9_.:-]*)(\s*=\s*)?/);
+        if (attrMatch) {
+            result += `<span class="hl-attr">${attrMatch[1]}</span>`;
+            i += attrMatch[1].length;
+
+            if (attrMatch[2]) {
+                result += escapeHtml(attrMatch[2]);
+                i += attrMatch[2].length;
+
+                const quote = attrString[i];
+                if (quote === '"' || quote === "'") {
+                    const endQuote = attrString.indexOf(quote, i + 1);
+                    if (endQuote !== -1) {
+                        result += `<span class="hl-string">${escapeHtml(attrString.substring(i, endQuote + 1))}</span>`;
+                        i = endQuote + 1;
+                    } else {
+                        result += `<span class="hl-string">${escapeHtml(attrString.substring(i))}</span>`;
+                        i = len;
+                    }
+                }
+            }
+            continue;
+        }
+
+        result += escapeHtml(attrString[i]);
+        i++;
+    }
+
+    return result;
+}
+
+function highlightCSS(text) {
+    let result = '';
+    let i = 0;
+    const len = text.length;
+    let inBlock = false;
+    const startTime = Date.now();
+
+    while (i < len) {
+        if (text.substr(i, 2) === '/*') {
+            const end = text.indexOf('*/', i);
+            const closeLen = end === -1 ? len : end + 2;
+            result += `<span class="hl-comment">${escapeHtml(text.substring(i, closeLen))}</span>`;
+            i = closeLen;
+            continue;
+        }
+
+        if (text[i] === '"' || text[i] === "'") {
+            const quote = text[i];
+            const end = text.indexOf(quote, i + 1);
+            const closeLen = end === -1 ? len : end + 1;
+            result += `<span class="hl-string">${escapeHtml(text.substring(i, closeLen))}</span>`;
+            i = closeLen;
+            continue;
+        }
+
+        if (text[i] === '{') {
+            result += '<span class="hl-bracket">{</span>';
+            inBlock = true;
+            i++;
+            continue;
+        }
+
+        if (text[i] === '}') {
+            result += '<span class="hl-bracket">}</span>';
+            inBlock = false;
+            i++;
+            continue;
+        }
+
+        if (text[i] === ':' && inBlock) {
+            result += '<span class="hl-punct">:</span>';
+            i++;
+            continue;
+        }
+
+        if (text[i] === ';' && inBlock) {
+            result += '<span class="hl-punct">;</span>';
+            i++;
+            continue;
+        }
+
+        if (!inBlock) {
+            let selEnd = i;
+            while (selEnd < len && text[selEnd] !== '{' && text[selEnd] !== '\n') selEnd++;
+            if (selEnd > i) {
+                result += `<span class="hl-css-sel">${escapeHtml(text.substring(i, selEnd))}</span>`;
+                i = selEnd;
+                continue;
+            }
+        }
+
+        if (inBlock) {
+            const lineEnd = text.indexOf('\n', i);
+            const blockEnd = text.indexOf('}', i);
+            const end = lineEnd === -1 ? (blockEnd === -1 ? len : blockEnd) :
+                        (blockEnd === -1 ? lineEnd : Math.min(lineEnd, blockEnd));
+
+            const segment = text.substring(i, end);
+            const colonPos = segment.indexOf(':');
+
+            if (colonPos !== -1) {
+                result += `<span class="hl-css-prop">${escapeHtml(segment.substring(0, colonPos))}</span>`;
+                result += '<span class="hl-punct">:</span>';
+                result += `<span class="hl-css-val">${escapeHtml(segment.substring(colonPos + 1))}</span>`;
+            } else {
+                result += escapeHtml(segment);
+            }
+            i = end;
+            continue;
+        }
+
+        result += escapeHtml(text[i]);
+        i++;
+
+        if (i % 2000 === 0 && Date.now() - startTime > 800) {
+            log("highlightCSS: превышено время");
+            result += escapeHtml(text.substring(i));
+            break;
+        }
+    }
+
+    return result;
+}
+
+function highlightJS(text) {
+    const keywords = ['function','var','let','const','if','else','for','while','do','return',
+                      'class','new','this','true','false','null','undefined','typeof','instanceof',
+                      'switch','case','break','continue','try','catch','finally','throw','async','await'];
+
+    let result = '';
+    let i = 0;
+    const len = text.length;
+    const startTime = Date.now();
+
+    while (i < len) {
+        if (text.substr(i, 2) === '//') {
+            const end = text.indexOf('\n', i);
+            const closeLen = end === -1 ? len : end;
+            result += `<span class="hl-js-comment">${escapeHtml(text.substring(i, closeLen))}</span>`;
+            i = closeLen;
+            continue;
+        }
+
+        if (text.substr(i, 2) === '/*') {
+            const end = text.indexOf('*/', i);
+            const closeLen = end === -1 ? len : end + 2;
+            result += `<span class="hl-js-comment">${escapeHtml(text.substring(i, closeLen))}</span>`;
+            i = closeLen;
+            continue;
+        }
+
+        if (text[i] === '"' || text[i] === "'" || text[i] === '`') {
+            const quote = text[i];
+            let end = i + 1;
+            while (end < len && text[end] !== quote) {
+                if (text[end] === '\\') end++;
+                end++;
+            }
+            const closeLen = end >= len ? len : end + 1;
+            result += `<span class="hl-js-string">${escapeHtml(text.substring(i, closeLen))}</span>`;
+            i = closeLen;
+            continue;
+        }
+
+        if (/[0-9]/.test(text[i]) && (i === 0 || /[^a-zA-Z0-9_$]/.test(text[i-1]))) {
+            let numEnd = i;
+            while (numEnd < len && /[0-9.xXa-fA-F_]/.test(text[numEnd])) numEnd++;
+            result += `<span class="hl-js-number">${escapeHtml(text.substring(i, numEnd))}</span>`;
+            i = numEnd;
+            continue;
+        }
+
+        if (/[a-zA-Z_$]/.test(text[i])) {
+            let idEnd = i;
+            while (idEnd < len && /[a-zA-Z0-9_$]/.test(text[idEnd])) idEnd++;
+            const id = text.substring(i, idEnd);
+
+            if (keywords.includes(id)) {
+                result += `<span class="hl-js-keyword">${id}</span>`;
+            } else if (text[idEnd] === '(') {
+                result += `<span class="hl-js-func">${id}</span>`;
+            } else {
+                result += escapeHtml(id);
+            }
+            i = idEnd;
+            continue;
+        }
+
+        result += escapeHtml(text[i]);
+        i++;
+
+        if (i % 2000 === 0 && Date.now() - startTime > 800) {
+            log("highlightJS: превышено время");
+            result += escapeHtml(text.substring(i));
+            break;
+        }
+    }
+
+    return result;
+}
+
 function updateHighlightOverlay() {
-    return;
+    if (!highlightOverlay) return;
+    const text = area.value;
+
+    if (text.length > HIGHLIGHT_LIMIT) {
+        highlightOverlay.textContent = text;
+        return;
+    }
+
+    const tabName = (typeof tabs !== 'undefined' && tabs[currentTabIndex]) ? tabs[currentTabIndex].name : '';
+    const highlighted = highlightSyntax(text, tabName);
+    highlightOverlay.innerHTML = highlighted + (text.endsWith('\n') ? ' ' : '');
 }
 
 function updateRowHighlight() {
@@ -380,7 +732,7 @@ function updateRowHighlight() {
 
     const textBefore = area.value.substring(0, area.selectionStart);
     const lineIndex = textBefore.split('\n').length - 1;
- 
+
     const topPos = (lineIndex * lineHeight) + paddingTop - area.scrollTop;
 
     lineMarker.style.top = topPos + 'px';
@@ -397,13 +749,12 @@ function updateRowHighlight() {
 
 function updateEditor() {
     if (!area) return;
-    
+
     const linesCount = area.value.split('\n').length;
     const lineHeight = 21;
-    
-    // Устанавливаем высоту контейнера номеров строк
+
     lineNumbers.style.height = (linesCount * lineHeight) + 'px';
-    
+
     let numbersHtml = '';
     const nums = (typeof getOrigNums === 'function') ? getOrigNums() : null;
     for (let i = 0; i < linesCount; i++) {
@@ -412,7 +763,7 @@ function updateEditor() {
     }
 
     lineNumbers.innerHTML = numbersHtml;
-    
+
     updateRowHighlight();
     updateHighlightOverlay();
 
@@ -423,10 +774,18 @@ function syncScroll() {
     lineNumbers.style.transform = `translateY(${-area.scrollTop}px)`;
     const gutter = document.getElementById('folding-gutter');
     if (gutter) gutter.style.transform = `translateY(${-area.scrollTop}px)`;
+    if (highlightOverlay) {
+        highlightOverlay.style.transform = `translateY(${-area.scrollTop}px)`;
+        highlightOverlay.style.marginLeft = `-${area.scrollLeft}px`;
+    }
     updateRowHighlight();
 }
 
 function saveToLocalStorage() {
+    if (typeof tabs !== 'undefined' && typeof currentTabIndex !== 'undefined') {
+        tabs[currentTabIndex].fileUri = currentFileUri;
+    }
+
     if (typeof tabs !== 'undefined' && typeof currentTabIndex !== 'undefined') {
         const fullContent = (typeof reconstruct === 'function' && tabs[currentTabIndex].folds && tabs[currentTabIndex].folds.length)
             ? reconstruct()
@@ -437,11 +796,11 @@ function saveToLocalStorage() {
         localStorage.setItem('offline_tabs', JSON.stringify(copy));
         localStorage.setItem('offline_current_index', currentTabIndex);
     }
-    localStorage.setItem('offline_text', area.value); 
+    localStorage.setItem('offline_text', area.value);
 }
 
 function save() {
     saveToLocalStorage();
 }
 
-log("script.js загружен (без подсветки)");
+log("script.js загружен");
