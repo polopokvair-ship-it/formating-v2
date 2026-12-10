@@ -35,63 +35,174 @@ function moveCursor(direction) {
 }
 
 // ============================================================
-// ПЕРЕТАСКИВАНИЕ ДЖОЙСТИКА (с защитой от клавиатуры)
+// ДЖОЙСТИК КУРСОРА — простое позиционирование right/bottom
 // ============================================================
 (function() {
     const joy = document.getElementById('cursor-joy');
     if (!joy) return;
 
-    // Создаём ручку перетаскивания
     const handle = document.createElement('button');
     handle.className = 'joy-handle';
     handle.title = 'Перетащить джойстик';
     handle.innerHTML = '⋮⋮';
     handle.type = 'button';
-    // ВАЖНО: отключаем возможность фокуса на самой ручке
     handle.setAttribute('tabindex', '-1');
     joy.appendChild(handle);
 
     let isDragging = false;
     let offsetX = 0;
     let offsetY = 0;
+    let dragPointerId = null;
 
-    // Переменные для сохранения состояния textarea на время перетаскивания
     let savedSelectionStart = 0;
     let savedSelectionEnd = 0;
-    let savedInputMode = null;
     let wasFocused = false;
 
-    // Восстановление сохранённой позиции
+    // Позиция: отступ от правого и нижнего края ЭКРАНА
+    let joyRight = 50;
+    let joyBottom = 80;
+
     const savedPos = localStorage.getItem('cursorJoyPos');
     if (savedPos) {
         try {
             const pos = JSON.parse(savedPos);
-            joy.style.bottom = 'auto';
-            joy.style.right = 'auto';
-            joy.style.left = pos.left + 'px';
-            joy.style.top = pos.top + 'px';
+            joyRight = pos.right || 50;
+            joyBottom = pos.bottom || 80;
         } catch(e) {}
     }
 
-    // Начало перетаскивания
-    handle.addEventListener('pointerdown', (e) => {
+    // Высота верхних панелей (toolbar + tabs)
+    function getTopHeight() {
+        let h = 0;
+        const toolbar = document.getElementById('toolbar');
+        const tabsWrapper = document.querySelector('.tabs-wrapper');
+        if (toolbar && toolbar.offsetHeight > 0) h += toolbar.offsetHeight;
+        if (tabsWrapper && tabsWrapper.offsetHeight > 0) h += tabsWrapper.offsetHeight;
+        return h;
+    }
+
+    // Высота нижних панелей (quick-panel + simbol-panel)
+    function getBottomPanelsHeight() {
+        let h = 0;
+        const panels = [
+            document.getElementById('quick-panel'),
+            document.getElementById('simbol-panel')
+        ];
+        panels.forEach(p => {
+            if (p && p.offsetHeight > 0 && p.style.display !== 'none') {
+                h += p.offsetHeight;
+            }
+        });
+        return h;
+    }
+
+    // Высота клавиатуры (разница между innerHeight и visualViewport.height)
+    function getKeyboardHeight() {
+        const vv = window.visualViewport;
+        if (!vv) return 0;
+        const kb = window.innerHeight - vv.height;
+        return kb > 50 ? kb : 0;
+    }
+
+    // Применить позицию
+    function applyJoyPosition() {
+        if (!joy) return;
+        const panelsH = getBottomPanelsHeight();
+        const kbH = getKeyboardHeight();
+        
+        joy.style.position = 'fixed';
+        joy.style.right = joyRight + 'px';
+        joy.style.bottom = (joyBottom + panelsH + kbH) + 'px';
+        joy.style.left = 'auto';
+        joy.style.top = 'auto';
+        joy.style.transform = '';
+        joy.style.zIndex = '9998';
+    }
+
+    // Ограничить позицию рамками экрана
+    function clampPosition(right, bottom) {
+        const joyW = joy.offsetWidth || 100;
+        const joyH = joy.offsetHeight || 100;
+        const panelsH = getBottomPanelsHeight();
+        const kbH = getKeyboardHeight();
+        const topH = getTopHeight();
+        const viewportH = window.visualViewport 
+            ? window.visualViewport.height + window.visualViewport.offsetTop 
+            : window.innerHeight;
+
+        // Справа: не выходить за левый край
+        const maxRight = window.innerWidth - joyW - 10;
+        right = Math.max(10, Math.min(right, maxRight));
+
+        // Снизу: не залезать на верхние панели
+        // top джойстика = viewportH - bottom - panelsH - kbH - joyH
+        // должно быть >= topH
+        const minBottom = 10;
+        const maxBottom = viewportH - topH - panelsH - kbH - joyH - 10;
+        bottom = Math.max(minBottom, Math.min(bottom, maxBottom));
+
+        return { right, bottom };
+    }
+
+    applyJoyPosition();
+
+    function onResize() {
+        const clamped = clampPosition(joyRight, joyBottom);
+        joyRight = clamped.right;
+        joyBottom = clamped.bottom;
+        applyJoyPosition();
+    }
+
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', onResize);
+        window.visualViewport.addEventListener('scroll', onResize);
+    }
+    window.addEventListener('resize', onResize);
+
+    if (area) {
+        area.addEventListener('focus', () => {
+            setTimeout(applyJoyPosition, 100);
+            setTimeout(applyJoyPosition, 300);
+            setTimeout(applyJoyPosition, 600);
+        });
+        area.addEventListener('blur', () => {
+            setTimeout(applyJoyPosition, 100);
+            setTimeout(applyJoyPosition, 300);
+        });
+    }
+
+    function restoreTextarea() {
+        if (!area) return;
+        area.style.pointerEvents = '';
+        area.style.pointerEvents = 'auto';
+        area.removeAttribute('inputmode');
+        area.inputMode = 'text';
+        area.setAttribute('inputmode', 'text');
+
+        if (wasFocused) {
+            area.focus({ preventScroll: true });
+            setTimeout(() => {
+                try {
+                    area.setSelectionRange(savedSelectionStart, savedSelectionEnd);
+                } catch(e) {}
+            }, 50);
+        }
+    }
+
+    function startDrag(e) {
         e.preventDefault();
         e.stopPropagation();
 
-        // Сохраняем текущее выделение и фокус ДО начала перетаскивания
         savedSelectionStart = area.selectionStart;
         savedSelectionEnd = area.selectionEnd;
         wasFocused = (document.activeElement === area);
-        savedInputMode = area.getAttribute('inputmode');
 
-        // Снимаем фокус с textarea — это НЕ даст появиться клавиатуре
         area.blur();
-        // Блокируем возможность появления клавиатуры на время перетаскивания
         area.setAttribute('inputmode', 'none');
-        // Делаем textarea временно некликабельной для событий ввода
         area.style.pointerEvents = 'none';
 
         isDragging = true;
+        dragPointerId = e.pointerId;
         handle.classList.add('active');
         joy.classList.add('dragging');
 
@@ -99,79 +210,79 @@ function moveCursor(direction) {
         offsetX = e.clientX - rect.left;
         offsetY = e.clientY - rect.top;
 
-        if (joy.style.bottom !== 'auto') {
-            const r = joy.getBoundingClientRect();
-            joy.style.left = r.left + 'px';
-            joy.style.top = r.top + 'px';
-            joy.style.bottom = 'auto';
-            joy.style.right = 'auto';
-        }
+        try {
+            handle.setPointerCapture(e.pointerId);
+        } catch(ex) {}
+    }
 
-        handle.setPointerCapture(e.pointerId);
-    });
-
-    // Движение
-    handle.addEventListener('pointermove', (e) => {
+    function onDrag(e) {
         if (!isDragging) return;
         e.preventDefault();
 
-        let newLeft = e.clientX - offsetX;
-        let newTop = e.clientY - offsetY;
+        const panelsH = getBottomPanelsHeight();
+        const kbH = getKeyboardHeight();
+        const viewportH = window.visualViewport 
+            ? window.visualViewport.height + window.visualViewport.offsetTop 
+            : window.innerHeight;
 
-        const maxLeft = window.innerWidth - joy.offsetWidth;
-        const maxTop = window.innerHeight - joy.offsetHeight;
-        newLeft = Math.max(0, Math.min(newLeft, maxLeft));
-        newTop = Math.max(0, Math.min(newTop, maxTop));
+        // Вычисляем right и bottom от курсора
+        let newRight = window.innerWidth - e.clientX + offsetX - joy.offsetWidth;
+        let newBottom = viewportH - e.clientY + offsetY - joy.offsetHeight - panelsH - kbH;
 
-        joy.style.left = newLeft + 'px';
-        joy.style.top = newTop + 'px';
-    });
+        const clamped = clampPosition(newRight, newBottom);
+        joyRight = clamped.right;
+        joyBottom = clamped.bottom;
 
-    // Конец перетаскивания — восстанавливаем всё как было
-    const stopDrag = (e) => {
+        applyJoyPosition();
+    }
+
+    function endDrag(e) {
         if (!isDragging) return;
         isDragging = false;
+        dragPointerId = null;
         handle.classList.remove('active');
         joy.classList.remove('dragging');
 
-        // Сохраняем позицию
-        const pos = {
-            left: parseFloat(joy.style.left) || 0,
-            top: parseFloat(joy.style.top) || 0
-        };
-        localStorage.setItem('cursorJoyPos', JSON.stringify(pos));
+        localStorage.setItem('cursorJoyPos', JSON.stringify({ 
+            right: joyRight, 
+            bottom: joyBottom 
+        }));
 
-        // ВОССТАНОВЛЕНИЕ textarea
-        area.style.pointerEvents = '';
-        area.removeAttribute('inputmode');
-        if (savedInputMode) {
-            area.setAttribute('inputmode', savedInputMode);
-        }
-
-        // Возвращаем фокус и выделение, если оно было
-        if (wasFocused) {
-            area.focus({ preventScroll: true });
-            // Небольшая задержка, чтобы браузер успел обработать focus
-            setTimeout(() => {
-                area.setSelectionRange(savedSelectionStart, savedSelectionEnd);
-            }, 0);
-        }
+        restoreTextarea();
+        setTimeout(applyJoyPosition, 50);
 
         if (e && e.pointerId) {
             try { handle.releasePointerCapture(e.pointerId); } catch(ex) {}
         }
-    };
+    }
 
-    handle.addEventListener('pointerup', stopDrag);
-    handle.addEventListener('pointercancel', stopDrag);
+    handle.addEventListener('pointerdown', startDrag);
+    handle.addEventListener('pointermove', onDrag);
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+    handle.addEventListener('pointerleave', (e) => {
+        if (isDragging) endDrag(e);
+    });
 
-    // Двойной клик по ручке — сброс позиции
+    document.addEventListener('pointerup', (e) => {
+        if (isDragging && e.pointerId === dragPointerId) {
+            endDrag(e);
+        }
+    });
+    document.addEventListener('pointercancel', (e) => {
+        if (isDragging && e.pointerId === dragPointerId) {
+            endDrag(e);
+        }
+    });
+
     handle.addEventListener('dblclick', (e) => {
         e.preventDefault();
-        joy.style.left = 'auto';
-        joy.style.top = 'auto';
-        joy.style.bottom = '80px';
-        joy.style.right = '50px';
+        joyRight = 50;
+        joyBottom = 80;
+        const clamped = clampPosition(joyRight, joyBottom);
+        joyRight = clamped.right;
+        joyBottom = clamped.bottom;
+        applyJoyPosition();
         localStorage.removeItem('cursorJoyPos');
     });
 })();
